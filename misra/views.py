@@ -34,6 +34,25 @@ def _catalog_or_none(request):
     return catalog, None
 
 
+def _back_link(request) -> dict | None:
+    """Where the "back" link of a detail page leads: the browse/cart/selection view the user came from.
+
+    Only paths inside miSRA are accepted (no open redirect); without one the pages show no back link.
+    """
+    back = request.GET.get("back", "")
+    home = reverse("misra:home")
+    if not back.startswith(home) or back.startswith("//") or "\\" in back or any(c in back for c in "\r\n"):
+        return None
+    path = back.split("?", 1)[0]
+    if path.startswith(reverse("misra:cart")):
+        label = "Back to your cart"
+    elif path.startswith(home + "selection/"):
+        label = "Back to the selection"
+    else:
+        label = "Back to the results"
+    return {"url": back, "label": label, "param": urlencode({"back": back})}
+
+
 def _facet_definitions():
     return list(FacetDefinition.objects.filter(enabled=True))
 
@@ -91,8 +110,10 @@ def _browse_context(request, catalog, bq: BrowseQuery, scope="all", selection=No
     else:
         base_url = reverse("misra:browse")
     n_studies = int((catalog.study_page(ev.mask, limit=0)[1])) if bq.tab == "experiments" else n_rows
+    query = bq.urlencode()
     return {
         "bq": bq,
+        "back_param": urlencode({"back": f"{base_url}?{query}" if query else base_url}),
         "scope": scope,
         "selection": selection,
         "base_url": base_url,
@@ -276,7 +297,8 @@ def experiment_detail(request, exp_id):
     files = list(ReadFile.objects.filter(exp_id=exp_id))
     in_cart = exp_id in set(cart_ops.cart_ids(cart_ops.get_cart(request)))
     return render(request, "misra/experiment.html", {"exp": exp, "row": row, "tags": tags, "other": other,
-                                                     "files": files, "in_cart": in_cart})
+                                                     "files": files, "in_cart": in_cart,
+                                                     "back": _back_link(request)})
 
 
 @require_GET
@@ -290,6 +312,7 @@ def study_detail(request, study_id):
     return render(request, "misra/study.html", {
         "study": study, "srow": srow, "pubmed": pubmed, "grouping": grouping,
         "browse_params": BrowseQuery(filters={"study": [study_id]}).urlencode(),
+        "back": _back_link(request),
     })
 
 

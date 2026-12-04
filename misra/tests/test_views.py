@@ -121,3 +121,36 @@ class NotReadyTests(TestCase):
     def test_browse_without_index(self):
         index_store.reset_for_tests()
         self.assertEqual(self.client.get(reverse("misra:browse")).status_code, 503)
+
+
+class BackLinkTests(TestCase):
+    """Links from the result tables carry the current view; the detail pages lead back to it."""
+
+    @classmethod
+    def setUpTestData(cls):
+        build_index(sample_records(), sample_studies())
+
+    def setUp(self):
+        index_store.reset_for_tests()
+
+    def test_table_links_carry_the_browse_view(self):
+        from urllib.parse import parse_qs, urlsplit
+        r = self.client.get(reverse("misra:browse") + "?f_tissue=blood&sort=read_count")
+        html = r.content.decode()
+        start = html.index(reverse("misra:experiment", args=["SRX005"]))
+        link = html[start:html.index('"', start)].replace("&amp;", "&")
+        back = parse_qs(urlsplit(link).query)["back"][0]
+        self.assertTrue(back.startswith(reverse("misra:browse") + "?"))
+        self.assertEqual(parse_qs(urlsplit(back).query)["f_tissue"], ["blood"])
+
+    def test_back_link_accepts_only_misra_paths(self):
+        from django.test import RequestFactory
+        from misra.views import _back_link
+        rf = RequestFactory()
+        browse = reverse("misra:browse") + "?f_tissue=blood"
+        self.assertEqual(_back_link(rf.get("/", {"back": browse}))["label"], "Back to the results")
+        self.assertEqual(_back_link(rf.get("/", {"back": reverse("misra:cart")}))["label"], "Back to your cart")
+        self.assertEqual(_back_link(rf.get("/", {"back": reverse("misra:selection", args=["abc"])}))["label"],
+                         "Back to the selection")
+        for bad in ["https://evil.example/", "//evil.example/misra/", "/admin/", "", "/misra/\r\nX: y"]:
+            self.assertIsNone(_back_link(rf.get("/", {"back": bad})), bad)

@@ -2,11 +2,12 @@
 {% load misra_tags humanize %}
 {% block page_title %}{{ exp.id }}{% endblock %}
 {% block misra_content %}
+{% include "misra/_back_link.html" %}
 <section class="page-head">
   <div>
     <p class="eyebrow">Experiment</p>
     <h1 class="h3"><code>{{ exp.id }}</code></h1>
-    <p class="mb-0">Study <a href="{% url 'misra:study' exp.study_id %}"><code>{{ exp.study_id }}</code></a>
+    <p class="mb-0">Study <a href="{% url 'misra:study' exp.study_id %}{% if back %}?{{ back.param }}{% endif %}"><code>{{ exp.study_id }}</code></a>
       {% if exp.study.title %}· {{ exp.study.title }}{% endif %}</p>
   </div>
   <div class="cart-actions">

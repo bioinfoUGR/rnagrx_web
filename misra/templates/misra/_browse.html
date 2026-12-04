@@ -117,8 +117,8 @@
           {% for r in rows %}
             <tr>
               <td><input class="form-check-input row-select" type="checkbox" name="exp" value="{{ r.exp_id }}" aria-label="Tick {{ r.exp_id }}"></td>
-              <td><a href="{% url 'misra:experiment' r.exp_id %}"><code>{{ r.exp_id }}</code></a></td>
-              <td><a href="{% url 'misra:study' r.study %}"><code>{{ r.study }}</code></a></td>
+              <td><a href="{% url 'misra:experiment' r.exp_id %}?{{ back_param }}"><code>{{ r.exp_id }}</code></a></td>
+              <td><a href="{% url 'misra:study' r.study %}?{{ back_param }}"><code>{{ r.study }}</code></a></td>
               <td class="fst-italic">{{ r.organism|na }}</td>
               <td>{{ r.sample_class|na }}</td>
               <td>{{ r.tissue|na }}</td>
@@ -165,7 +165,7 @@
           {% for s in rows %}
             <tr>
               <td><input class="form-check-input row-select" type="checkbox" name="f_study" value="{{ s.study_id }}" aria-label="Tick {{ s.study_id }}"></td>
-              <td><a href="{% url 'misra:study' s.study_id %}"><code>{{ s.study_id }}</code></a></td>
+              <td><a href="{% url 'misra:study' s.study_id %}?{{ back_param }}"><code>{{ s.study_id }}</code></a></td>
               <td class="study-title">{{ s.title|default:"—" }}</td>
               <td class="fst-italic small">{{ s.organisms|na }}</td>
               <td class="num"><a href="{{ base_url }}?{% for name, value in filter_params %}{{ name|urlencode }}={{ value|urlencode }}&amp;{% endfor %}f_study={{ s.study_id|urlencode }}">{{ s.matching|intcomma }}</a>{% if s.matching != s.total %} <span class="text-secondary">of {{ s.total|intcomma }}</span>{% endif %}</td>

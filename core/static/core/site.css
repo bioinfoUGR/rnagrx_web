@@ -52,3 +52,6 @@ main { flex: 1 0 auto; }
 .job-log { background: #fff; border: 1px solid #dde2e7; border-radius: .375rem; padding: .6rem .8rem;
   font-size: .78rem; max-height: 22rem; overflow: auto; white-space: pre-wrap; }
 .job-error { white-space: pre-wrap; }
+.back-nav { margin-bottom: .5rem; font-size: .9rem; }
+.back-nav a { text-decoration: none; }
+.back-nav a:hover { text-decoration: underline; }

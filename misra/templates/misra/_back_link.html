@@ -1,0 +1,3 @@
+<nav class="back-nav" aria-label="Back">
+  {% if back %}<a href="{{ back.url }}">← {{ back.label }}</a>{% else %}<a href="{% url 'misra:browse' %}">← Browse experiments</a>{% endif %}
+</nav>

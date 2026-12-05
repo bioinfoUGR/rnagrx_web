@@ -11,6 +11,7 @@
   </div>
   <div class="d-flex flex-wrap gap-2">
     {% if rerun_url %}<a class="btn btn-outline-primary" href="{{ rerun_url }}">Run again with other settings</a>{% endif %}
+    {% if job.status == "done" %}<a class="btn btn-outline-primary" href="{% url 'srnatoolbox:explore' job.slug %}">Heatmap and PCA</a>{% endif %}
     {% if job.status == "done" %}<a class="btn btn-primary" href="{% url 'srnatoolbox:srnade' job.slug %}">Differential expression with sRNAde →</a>{% endif %}
   </div>
 </section>

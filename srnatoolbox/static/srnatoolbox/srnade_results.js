@@ -87,7 +87,20 @@
         : `${a.method}: fold changes only (no p-values).`;
     }
 
+    function customLink(c) {
+      // the "Heatmap and PCA" page of the sRNAbench job, with this comparison's significant microRNAs as rows
+      const link = document.getElementById("heatmap-custom");
+      if (!link) return;
+      const withStats = c.analyses.filter((id) => byId[id].stats);
+      const which = withStats.length > 1 ? "consensus" : (withStats.length ? byId[withStats[0]].method : "");
+      link.hidden = c.library !== "mirna" || !which;
+      const p = new URLSearchParams({view: "heatmap", rows: "de", de: `${link.dataset.job}:${Number(select.value)}:${which}`});
+      de.samples.forEach((s) => p.append("s", s.name));
+      link.href = `${link.dataset.base}?${p}`;
+    }
+
     function heatmap(c) {
+      customLink(c);
       const el = document.getElementById("chart-heatmap");
       const note = document.getElementById("heatmap-note");
       const h = c.heatmap;

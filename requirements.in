@@ -14,5 +14,6 @@ django-crispy-forms
 crispy-bootstrap5
 pandas
 numpy
+scipy                     # clustering and distances for the heatmap/PCA page
 plotly
 openpyxl

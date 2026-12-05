@@ -81,7 +81,8 @@
         {% if has_pca %}
         <div class="chart" id="chart-pca" style="height: 340px" role="img" aria-label="PCA of the selected samples"></div>
         <p class="small text-secondary mb-0">PCA of the ticked samples (log RPM of the most variable microRNAs);
-          left-out samples are projected onto it as open circles.</p>
+          left-out samples are projected onto it as open circles.
+          <a href="{% url 'srnatoolbox:explore' bench.slug %}?view=pca">More options (MDS, other components, heatmaps) →</a></p>
         {% else %}<p class="small text-secondary">No microRNA expression matrix in the sRNAbench job, so no PCA.</p>{% endif %}
       </div>
     </div>

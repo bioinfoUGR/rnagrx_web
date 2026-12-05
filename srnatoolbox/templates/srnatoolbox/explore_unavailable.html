@@ -1,0 +1,23 @@
+{% extends "srnatoolbox/base_srnatoolbox.html" %}
+{% block page_title %}Heatmap and PCA{% endblock %}
+{% block srnatoolbox_content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow"><a href="{{ bench.get_absolute_url }}">sRNAbench job {{ bench.slug }}</a></p>
+    <h1 class="h3">Heatmap and PCA</h1>
+  </div>
+</section>
+<div class="no-results">
+  {% if bench.status != "done" %}
+  <h2 class="h5">The sRNAbench job is {{ bench.get_status_display }}</h2>
+  <p>This page needs the results of a finished sRNAbench job.{% if bench.is_active %} Come back when it has finished.{% endif %}</p>
+  {% elif not parent %}
+  <h2 class="h5">No expression table</h2>
+  <p>This job has no microRNA expression table (for example because no sample had microRNA reads), or its results were deleted.</p>
+  {% else %}
+  <h2 class="h5">Not enough samples</h2>
+  <p>Heatmaps, PCA and correlations compare samples; this job has {{ parent.samples|length }} sample{{ parent.samples|length|pluralize }} with results.</p>
+  {% endif %}
+  <a class="btn btn-outline-primary" href="{{ bench.get_absolute_url }}">Back to the sRNAbench job</a>
+</div>
+{% endblock %}

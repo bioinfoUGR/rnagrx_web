@@ -24,6 +24,7 @@
       <div class="col-lg-6"><section class="card h-100"><div class="card-body">
         <h2 class="h5 mb-1">Heatmap</h2><p class="small text-secondary" id="heatmap-note">z-score of log2 CPM per sample.</p>
         <div id="chart-heatmap" class="chart" style="height: 380px" role="img" aria-label="Heatmap of the top differentially expressed references"></div>
+        {% if bench %}<a class="small" id="heatmap-custom" hidden href="{% url 'srnatoolbox:explore' bench.slug %}" data-base="{% url 'srnatoolbox:explore' bench.slug %}" data-job="{{ job.slug }}">Customize your heatmap: clustering, values, annotation bars →</a>{% endif %}
       </div></section></div>
     </div>
 

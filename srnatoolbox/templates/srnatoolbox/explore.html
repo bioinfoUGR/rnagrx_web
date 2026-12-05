@@ -1,0 +1,232 @@
+{% extends "srnatoolbox/base_srnatoolbox.html" %}
+{% load static %}
+{% block page_title %}Heatmap and PCA · job {{ bench.slug }}{% endblock %}
+{% block srnatoolbox_content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow"><a href="{{ bench.get_absolute_url }}">sRNAbench job {{ bench.slug }}</a> · {{ parent.samples|length }} samples</p>
+    <h1 class="h3">Heatmap and PCA</h1>
+    <p class="small text-secondary mb-0">Explore the expression of this job's samples. Every change redraws the plot; the address of this page keeps the settings, so you can bookmark or share a view.</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <button type="button" class="btn btn-outline-primary" data-download="png">PNG</button>
+    <button type="button" class="btn btn-outline-primary" data-download="svg">SVG</button>
+    <a class="btn btn-outline-primary" id="ex-tsv" href="#" download>Numbers as TSV</a>
+  </div>
+</section>
+
+<ul class="nav nav-tabs mb-3" role="tablist">
+  <li class="nav-item" role="presentation"><button type="button" class="nav-link{% if s.view == 'heatmap' %} active{% endif %}" role="tab" data-view="heatmap" aria-selected="{% if s.view == 'heatmap' %}true{% else %}false{% endif %}">Heatmap</button></li>
+  <li class="nav-item" role="presentation"><button type="button" class="nav-link{% if s.view == 'pca' %} active{% endif %}" role="tab" data-view="pca" aria-selected="{% if s.view == 'pca' %}true{% else %}false{% endif %}">PCA / MDS</button></li>
+  <li class="nav-item" role="presentation"><button type="button" class="nav-link{% if s.view == 'corr' %} active{% endif %}" role="tab" data-view="corr" aria-selected="{% if s.view == 'corr' %}true{% else %}false{% endif %}">Sample correlation</button></li>
+</ul>
+
+<div class="row g-3 align-items-start">
+  <div class="col-lg-4 col-xl-3">
+    <form id="explore-form" class="card explore-controls" action="" method="get">
+      <div class="card-body d-flex flex-column gap-3">
+        {% csrf_token %}
+        <input type="hidden" name="form" value="1">
+        <input type="hidden" name="view" value="{{ s.view }}">
+
+        <fieldset>
+          <legend class="explore-legend">Data</legend>
+          <label class="form-label small" for="ex-table">Expression table</label>
+          <select class="form-select form-select-sm" id="ex-table" name="table">
+            {% for key, label in tables %}<option value="{{ key }}"{% if key == s.table %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          <details class="mt-2" id="ex-samples">
+            <summary class="small"><span id="ex-samples-count">{% if all_selected %}All {{ parent.samples|length }} samples{% else %}{{ s.samples|length }} of {{ parent.samples|length }} samples{% endif %}</span> · choose</summary>
+            <div class="d-flex gap-2 my-2">
+              <input type="search" class="form-control form-control-sm" placeholder="Filter" aria-label="Filter samples" data-sample-filter>
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-samples="all">All</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-samples="none">None</button>
+            </div>
+            <div class="explore-sample-list">
+              {% for name, group, checked in sample_rows %}
+              <label class="form-check small" data-sample-row="{{ name|lower }} {{ group|lower }}">
+                <input class="form-check-input" type="checkbox" name="s" value="{{ name }}"{% if checked %} checked{% endif %}>
+                {{ name }}{% if group %} <span class="text-secondary">{{ group }}</span>{% endif %}
+              </label>
+              {% endfor %}
+            </div>
+          </details>
+        </fieldset>
+
+        <fieldset data-for="heatmap">
+          <legend class="explore-legend">Rows</legend>
+          <label class="form-label small" for="ex-rows">Show</label>
+          <select class="form-select form-select-sm" id="ex-rows" name="rows">
+            <option value="top"{% if s.rows == 'top' %} selected{% endif %}>The most variable microRNAs</option>
+            <option value="de"{% if s.rows == 'de' %} selected{% endif %}{% if not de_sources %} disabled{% endif %}>Differentially expressed (sRNAde){% if not de_sources %}: no sRNAde job yet{% endif %}</option>
+            <option value="list"{% if s.rows == 'list' %} selected{% endif %}>My own list</option>
+          </select>
+          <div data-rows="top" class="mt-2">
+            <label class="form-label small" for="ex-n">How many</label>
+            <select class="form-select form-select-sm" id="ex-n" name="n">
+              {% for k in row_counts %}<option value="{{ k }}"{% if k == s.n %} selected{% endif %}>{{ k }}</option>{% endfor %}
+            </select>
+            <div class="form-text">Ranked by the variance of log2(RPM + 1) in the selected samples.</div>
+          </div>
+          <div data-rows="de" class="mt-2">
+            <label class="form-label small" for="ex-de">sRNAde result</label>
+            <select class="form-select form-select-sm" id="ex-de" name="de">
+              {% for d in de_sources %}<option value="{{ d.key }}"{% if d.key == s.de %} selected{% endif %}>{{ d.job }} · {{ d.label }}</option>{% endfor %}
+            </select>
+          </div>
+          <div data-rows="list" class="mt-2">
+            <label class="form-label small" for="ex-names">microRNA names, one per line</label>
+            <textarea class="form-control form-control-sm font-monospace" id="ex-names" name="names" rows="6">{{ names_text }}</textarea>
+            <button type="button" class="btn btn-sm btn-outline-primary mt-2" data-apply>Show these</button>
+          </div>
+        </fieldset>
+
+        <fieldset data-for="heatmap">
+          <legend class="explore-legend">Values</legend>
+          <label class="form-label small" for="ex-values">Colour by</label>
+          <select class="form-select form-select-sm" id="ex-values" name="values">
+            {% for k, label in values.items %}<option value="{{ k }}"{% if k == s.values %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          <label class="form-label small mt-2" for="ex-scale">Colour scale for RPM</label>
+          <select class="form-select form-select-sm" id="ex-scale" name="color_scale">
+            <option value="linear"{% if s.color_scale == 'linear' %} selected{% endif %}>Linear</option>
+            <option value="log"{% if s.color_scale == 'log' %} selected{% endif %}>Logarithmic</option>
+          </select>
+        </fieldset>
+
+        <fieldset data-for="heatmap">
+          <legend class="explore-legend">Clustering</legend>
+          <div class="explore-box">
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="ex-cr" name="cluster_rows"{% if s.cluster_rows %} checked{% endif %}><label class="form-check-label small fw-semibold" for="ex-cr">Cluster microRNAs</label></div>
+            <div class="row g-2 mt-1">
+              <div class="col-6"><label class="form-label small mb-1" for="ex-rd">Distance</label>
+                <select class="form-select form-select-sm" id="ex-rd" name="row_dist" data-ward="ex-rl">{% for k, label in distances.items %}<option value="{{ k }}"{% if k == s.row_dist %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+              <div class="col-6"><label class="form-label small mb-1" for="ex-rl">Linkage</label>
+                <select class="form-select form-select-sm" id="ex-rl" name="row_link">{% for k, label in linkages.items %}<option value="{{ k }}"{% if k == s.row_link %} selected{% endif %}>{{ label|capfirst }}</option>{% endfor %}</select></div>
+            </div>
+            <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="ex-rt" name="row_tree"{% if s.row_tree %} checked{% endif %}><label class="form-check-label small" for="ex-rt">Show dendrogram</label></div>
+          </div>
+          <div class="explore-box mt-2">
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="ex-cc" name="cluster_cols"{% if s.cluster_cols %} checked{% endif %}><label class="form-check-label small fw-semibold" for="ex-cc">Cluster samples</label></div>
+            <div class="row g-2 mt-1">
+              <div class="col-6"><label class="form-label small mb-1" for="ex-cd">Distance</label>
+                <select class="form-select form-select-sm" id="ex-cd" name="col_dist" data-ward="ex-cl">{% for k, label in distances.items %}<option value="{{ k }}"{% if k == s.col_dist %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+              <div class="col-6"><label class="form-label small mb-1" for="ex-cl">Linkage</label>
+                <select class="form-select form-select-sm" id="ex-cl" name="col_link">{% for k, label in linkages.items %}<option value="{{ k }}"{% if k == s.col_link %} selected{% endif %}>{{ label|capfirst }}</option>{% endfor %}</select></div>
+            </div>
+            <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="ex-ct" name="col_tree"{% if s.col_tree %} checked{% endif %}><label class="form-check-label small" for="ex-ct">Show dendrogram</label></div>
+          </div>
+          <div class="form-text">Ward linkage needs Euclidean distance.</div>
+        </fieldset>
+
+        <fieldset data-for="heatmap corr">
+          <label class="form-label small" for="ex-order">Samples not clustered: order by</label>
+          <select class="form-select form-select-sm" id="ex-order" name="order_by">
+            {% for c in parent.columns %}<option value="{{ c }}"{% if c == s.order_by %} selected{% endif %}>{{ c }}, then name</option>{% endfor %}
+            <option value="name"{% if s.order_by == 'name' %} selected{% endif %}>name</option>
+          </select>
+        </fieldset>
+
+        <fieldset data-for="pca">
+          <legend class="explore-legend">Method</legend>
+          <div class="btn-group w-100" role="group" aria-label="Method">
+            <input type="radio" class="btn-check" name="method" id="ex-pca" value="pca"{% if s.method == 'pca' %} checked{% endif %}><label class="btn btn-outline-primary btn-sm" for="ex-pca">PCA</label>
+            <input type="radio" class="btn-check" name="method" id="ex-mds" value="mds"{% if s.method == 'mds' %} checked{% endif %}><label class="btn btn-outline-primary btn-sm" for="ex-mds">MDS</label>
+          </div>
+          <div data-method="mds" class="mt-2">
+            <label class="form-label small" for="ex-md">Distance between samples</label>
+            <select class="form-select form-select-sm" id="ex-md" name="mds_dist">{% for k, label in mds_distances %}<option value="{{ k }}"{% if k == s.mds_dist %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+            <div class="form-text">Classical (metric) MDS. With Euclidean distance it gives the same picture as PCA.</div>
+          </div>
+          <label class="form-label small mt-2" for="ex-pn">microRNAs used</label>
+          <select class="form-select form-select-sm" id="ex-pn" name="pca_n">
+            {% for k in feature_counts %}<option value="{{ k }}"{% if k == s.pca_n %} selected{% endif %}>{% if k %}the {{ k }} most variable{% else %}all{% endif %}</option>{% endfor %}
+          </select>
+          <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="ex-sc" name="scale"{% if s.scale %} checked{% endif %}><label class="form-check-label small" for="ex-sc">Scale each microRNA to unit variance</label></div>
+          <div class="row g-2 mt-1">
+            <div class="col-6"><label class="form-label small mb-1" for="ex-px">x axis</label><select class="form-select form-select-sm" id="ex-px" name="px" data-client></select></div>
+            <div class="col-6"><label class="form-label small mb-1" for="ex-py">y axis</label><select class="form-select form-select-sm" id="ex-py" name="py" data-client></select></div>
+          </div>
+        </fieldset>
+
+        <fieldset data-for="pca">
+          <legend class="explore-legend">Points</legend>
+          <label class="form-label small" for="ex-colour">Colour by</label>
+          <select class="form-select form-select-sm" id="ex-colour" name="colour_by" data-client>
+            {% for c in parent.columns %}<option value="{{ c }}">{{ c }}</option>{% endfor %}<option value="">nothing</option>
+          </select>
+          <label class="form-label small mt-2" for="ex-shape">Shape by</label>
+          <select class="form-select form-select-sm" id="ex-shape" name="shape_by" data-client>
+            <option value="">nothing</option>{% for c in parent.columns %}<option value="{{ c }}"{% if forloop.counter == 2 %} selected{% endif %}>{{ c }}</option>{% endfor %}
+          </select>
+          <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="ex-labels" name="labels" data-client checked><label class="form-check-label small" for="ex-labels">Show sample names</label></div>
+        </fieldset>
+
+        <fieldset data-for="corr">
+          <legend class="explore-legend">Correlation</legend>
+          <div class="btn-group w-100" role="group" aria-label="Correlation">
+            <input type="radio" class="btn-check" name="corr_method" id="ex-pear" value="pearson"{% if s.corr_method == 'pearson' %} checked{% endif %}><label class="btn btn-outline-primary btn-sm" for="ex-pear">Pearson</label>
+            <input type="radio" class="btn-check" name="corr_method" id="ex-spear" value="spearman"{% if s.corr_method == 'spearman' %} checked{% endif %}><label class="btn btn-outline-primary btn-sm" for="ex-spear">Spearman</label>
+          </div>
+          <label class="form-label small mt-2" for="ex-cn">microRNAs used</label>
+          <select class="form-select form-select-sm" id="ex-cn" name="corr_n">
+            {% for k in feature_counts %}<option value="{{ k }}"{% if k == s.corr_n %} selected{% endif %}>{% if k %}the {{ k }} most variable{% else %}all{% endif %}</option>{% endfor %}
+          </select>
+          <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="ex-ccl" name="corr_cluster"{% if s.corr_cluster %} checked{% endif %}><label class="form-check-label small" for="ex-ccl">Cluster samples (average linkage, 1 − r)</label></div>
+          <div class="form-check"><input class="form-check-input" type="checkbox" id="ex-cv" name="cell_values" data-client checked><label class="form-check-label small" for="ex-cv">Show the values in the cells</label></div>
+          {% if parent.columns %}
+          <label class="form-label small mt-2" for="ex-gb">Compare each sample with its group in</label>
+          <select class="form-select form-select-sm" id="ex-gb" name="group_by">{% for c in parent.columns %}<option value="{{ c }}"{% if c == s.group_by %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+          {% endif %}
+        </fieldset>
+
+        {% if parent.columns %}
+        <fieldset data-for="heatmap corr">
+          <legend class="explore-legend">Annotation bars</legend>
+          <div class="d-flex flex-wrap gap-3">
+            {% for c in parent.columns %}<div class="form-check"><input class="form-check-input" type="checkbox" id="ex-anno-{{ forloop.counter }}" name="anno" value="{{ c }}"{% if c in s.anno %} checked{% endif %}><label class="form-check-label small" for="ex-anno-{{ forloop.counter }}">{{ c }}</label></div>{% endfor %}
+          </div>
+          <div class="form-text">Columns of the dataset's sample sheet.</div>
+        </fieldset>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+
+  <div class="col-lg-8 col-xl-9 d-flex flex-column gap-3">
+    <section class="card"><div class="card-body">
+      <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
+        <h2 class="h6 mb-1" id="ex-title">Loading …</h2>
+        <span class="small text-secondary" id="ex-hint"></span>
+      </div>
+      <p class="small text-secondary mb-2" id="ex-note" hidden></p>
+      <div class="alert alert-warning py-2 small" id="ex-error" role="alert" hidden></div>
+      <div class="explore-scroll"><div id="ex-chart" class="chart" style="min-height: 420px" role="img" aria-label="Plot of the current view"></div></div>
+      <div id="ex-legend" class="explore-legend-row"></div>
+      <p class="small text-secondary mt-2 mb-0" id="ex-method"></p>
+    </div></section>
+    <div class="row g-3" data-for="pca">
+      <section class="col-md-6"><div class="card h-100"><div class="card-body">
+        <h2 class="h6 mb-1" id="ex-scree-title">Variance explained</h2>
+        <p class="small text-secondary mb-1">Share per component; the two on the axes are dark.</p>
+        <div id="ex-scree" class="chart" style="height: 220px"></div>
+      </div></div></section>
+      <section class="col-md-6"><div class="card h-100"><div class="card-body" id="ex-loadings"></div></div></section>
+    </div>
+    <section class="card" data-for="corr"><div class="card-body">
+      <h2 class="h6 mb-1">Least similar samples</h2>
+      <p class="small text-secondary">Mean correlation of each sample with the other samples of its group; flagged when far below the group's median (median − 3 × MAD).</p>
+      <div class="table-responsive" style="max-height: 360px">
+        <table class="table table-sm results-table mb-1"><thead><tr><th scope="col">Sample</th><th scope="col">Group</th><th scope="col" class="num">Mean r</th></tr></thead>
+          <tbody id="ex-similar"></tbody></table>
+      </div>
+      <p class="small text-secondary mb-0" id="ex-similar-note"></p>
+    </div></section>
+  </div>
+</div>
+{{ config|json_script:"explore-config" }}
+{% endblock %}
+{% block scripts %}
+<script src="{% static 'vendor/plotly/plotly.min.js' %}"></script>
+<script src="{% static 'srnatoolbox/explore.js' %}"></script>
+{% endblock %}

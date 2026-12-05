@@ -58,6 +58,7 @@ numpy==2.5.4
     # via
     #   -r requirements.in
     #   pandas
+    #   scipy
 openpyxl==3.1.5
     # via -r requirements.in
 packaging==26.3
@@ -76,6 +77,8 @@ python-dateutil==2.9.0.post0
     #   pandas
 redis==8.1.0
     # via kombu
+scipy==1.18.1
+    # via -r requirements.in
 six==1.17.0
     # via python-dateutil
 sqlparse==0.6.1

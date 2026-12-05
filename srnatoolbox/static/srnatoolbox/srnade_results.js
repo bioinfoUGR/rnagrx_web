@@ -96,7 +96,8 @@
         el.innerHTML = '<p class="small text-secondary">Not enough references or samples for a heatmap.</p>';
         return;
       }
-      el.innerHTML = "";
+      // clear only a "no heatmap" message: clearing a drawn chart breaks the next Plotly.react
+      if (!el.data) el.innerHTML = "";
       const used = c.consensus_up.length + c.consensus_down.length ? "consensus references" : "top references of " + byId[c.analyses[0]].method;
       note.textContent = `${h.genes.length} ${used}, sorted by fold change; z-score of log2 CPM per row. Coloured bar: group.`;
       const colorOf = (g) => GROUP_COLORS[groups.indexOf(g)] || "#8a8f98";

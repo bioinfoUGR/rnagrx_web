@@ -17,7 +17,7 @@ from jobs.views import job_view as generic_job_view
 from jobs.views import log_tail, remember_job, status_context
 
 from . import species as species_index
-from .forms import COPYABLE, MIRNA_LABELS, PROTOCOL_LABELS, SrnabenchForm
+from .forms import COPYABLE, KITS, MIRNA_LABELS, PROTOCOL_LABELS, SrnabenchForm, umi_text
 from .runners import BENCH_DIR, input_file
 from .summary import load_summary, progress, sample_report
 from .tools import TOOLS
@@ -82,7 +82,7 @@ def srnabench_view(request):
         "groups": sorted(groups.items()), "group_column": ds.columns[0] if ds.columns else "",
         "species": species_index.get(key), "previous": previous, "copied": form.initial.get("from_job"),
         "n_genome": n_genome, "n_mirna_only": n_mirna_only, "max_samples": settings.SRNABENCH_MAX_SAMPLES,
-        "max_age_days": settings.JOB_MAX_AGE_DAYS, "mirna_labels": MIRNA_LABELS})
+        "max_age_days": settings.JOB_MAX_AGE_DAYS, "mirna_labels": MIRNA_LABELS, "kits": KITS})
 
 
 def _create_job(form, ds: Dataset, samples) -> Job:
@@ -118,7 +118,13 @@ def settings_rows(job: Job) -> list[tuple[str, str]]:
         ref = f"own: {p.get('mature_file', '')}, {p.get('hairpin_file', '')}"
     protocol = PROTOCOL_LABELS.get(p.get("protocol"), p.get("protocol"))
     if p.get("protocol") == "custom":
-        protocol = f"adapter {p.get('adapter')}, random nt 5' {p.get('random_5p')} / 3' {p.get('random_3p')}"
+        protocol = "own adapter"
+    if p.get("adapter"):
+        protocol += f" · adapter {p['adapter']}"
+        if p.get("random_5p") or p.get("random_3p"):
+            protocol += f", random nt 5' {p.get('random_5p') or 0} / 3' {p.get('random_3p') or 0}"
+        if p.get("umi_design"):
+            protocol += f", {umi_text(p['umi_design'])}"
     rows = [("Species", f"{p.get('species_name')} · " + (f"genome {p['accession']}" if p.get("accession")
                                                           else f"taxon {p.get('taxon')}, microRNAs only")),
             ("microRNA reference", ref),

@@ -99,7 +99,7 @@ class SrnadeTests(TestCase):
         data = {"column": "group", "groups": ["tumour", "control"],
                 "samples": ["A1", "A2", "A3", "B1", "B2", "B3", "C1"], "library_type": "mirna", "method": "all",
                 "fdr": 0.05, "log2fc": 1, "count_type": "rcadj", "filter_mode": "min_per_group", "min_rc": 1,
-                "min_rpm": 1, **extra}
+                "filter_min_fraction": 0.5, **extra}
         with mock.patch("jobs.commands.subprocess.run", side_effect=fake_srnade) as run:
             r = self.client.post(self.form_url(), data)
         return r, run
@@ -170,6 +170,8 @@ class SrnadeTests(TestCase):
         self.assertEqual(cmd[cmd.index("--library_type") + 1], "mirna")
         self.assertNotIn("--de_method", cmd)
         self.assertIn("--graphics_no", cmd)
+        self.assertNotIn("--min_rpm", cmd)  # removed from sRNAde (2026-12)
+        self.assertEqual(cmd[cmd.index("--filter_min_fraction") + 1], "0.5")
         # the input: only the kept samples, only the chosen column
         rows = list(csv.DictReader(io.StringIO((job.directory() / "de_input.csv").read_text())))
         self.assertEqual([(r["name"], r["group"]) for r in rows],

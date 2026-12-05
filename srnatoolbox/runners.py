@@ -83,6 +83,8 @@ def srnabench_command(job, directory: Path, log, env) -> list:
     if protocol == "custom":
         cmd += ["--adapter_sequence", p["adapter"], "--random_5p", p.get("random_5p") or 0,
                 "--random_3p", p.get("random_3p") or 0]
+        if p.get("umi_design"):
+            cmd += ["--umi_design", p["umi_design"]]
     elif protocol != "trimmed":
         cmd += ["--protocol", protocol]
     if p.get("libs_file"):
@@ -151,7 +153,8 @@ def srnade_command(job) -> list:
     de, _ = srnatoolbox_command("sRNAde")
     cmd = [de, "diffexpr", "-i", "de_input.csv", "-o", DE_DIR, "--silent", "--graphics_no",
            "--library_type", p["library_type"], "--annotation", p["column"], "--de_type", p["count_type"],
-           "--filter_mode", p["filter_mode"], "--min_rc", p["min_rc"], "--min_rpm", p["min_rpm"],
+           "--filter_mode", p["filter_mode"], "--min_rc", p["min_rc"],
+           "--filter_min_fraction", p.get("filter_min_fraction", 0.5),
            "--fdr_threshold", p["fdr"], "--log2fc_threshold", p["log2fc"]]
     if p["method"] != "all":
         cmd += ["--de_method", p["method"]]

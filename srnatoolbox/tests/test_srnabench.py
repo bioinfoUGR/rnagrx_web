@@ -61,7 +61,8 @@ def fake_srnabench(cmd, **kwargs):
                                                      "21\t1\t10\t20\t20\t0\n22\t2\t20\t80\t80\t0\n")
         (d / "results.json").write_text(json.dumps({
             "parameters": {"protocol": "Illumina"}, "rc": 1000.0, "ur": 50,
-            "preproc": {"raw_reads": 1200.0, "adapter_dimer_reads": 100, "ultra_short_reads": 50,
+            "preproc": {"protocol": {"name": cmd[cmd.index("--protocol") + 1] if "--protocol" in cmd else "AdapterTrimmed"},
+                        "raw_reads": 1200.0, "adapter_dimer_reads": 100, "ultra_short_reads": 50,
                         "length_filtered_reads": 50, "reads": 1000.0, "unique_reads": 50,
                         "files": {"read_length": {"name": f"{rel}/stat/reads_length.tsv"}}},
             "mirna": {"Hsa_mgdb": {"rcadj_mature": 150.0, "files": {"mature_MA": {"name": f"{rel}/Hsa_mgdb.tsv"}}}},
@@ -105,6 +106,15 @@ class FormTests(TestCase):
         p = f.params()
         self.assertEqual((p["accession"], p["taxon"], p["species_name"], p["mirdb"]),
                          ("GCF_000001405.40", "9606", "Homo sapiens (human)", "mg"))
+
+    def test_protocol_list(self):
+        from srnatoolbox.forms import PROTOCOLS, SrnabenchForm
+        keys = [k for k, _ in PROTOCOLS]
+        self.assertEqual((keys[0], keys[-2:]), ("guess", ["trimmed", "custom"]))
+        self.assertTrue({"TrueSeq", "Qiaseq", "NextFlexUmi", "Dplex"} <= set(keys))
+        self.assertNotIn("Illumina", keys)  # now a synonym of Qiaseq in sRNAbench
+        # an earlier job of this site with "Illumina" (TruSeq adapter) is copied as TrueSeq
+        self.assertEqual(SrnabenchForm(initial={"protocol": "Illumina"}).initial["protocol"], "TrueSeq")
 
     def test_errors(self):
         self.assertIn("Unknown species", str(self.form(species="nope").errors))
@@ -224,6 +234,33 @@ class SrnabenchJobTests(TestCase):
         self.assertEqual(cmd[cmd.index("--adapter_sequence") + 1], "TGGAATTC")
         self.assertEqual(cmd[cmd.index("--random_3p") + 1], "4")
         self.assertNotIn("--protocol", cmd)
+        self.assertNotIn("--umi_design", cmd)
+
+    def test_kits_and_umis(self):
+        # a kit: --protocol with the current name; its definition is kept with the job and shown
+        r, run = self.post(protocol="Qiaseq", adapter="IGNORED")
+        cmd = [str(c) for c in run.call_args_list[-1].args[0]]
+        self.assertEqual(cmd[cmd.index("--protocol") + 1], "Qiaseq")
+        self.assertNotIn("--adapter_sequence", cmd)
+        job = Job.objects.get()
+        self.assertEqual((job.params["adapter"], job.params["umi_design"]), ("AACTGTAGGCACCATCAAT", "fa_12"))
+        page = self.client.get(job.get_absolute_url())
+        self.assertContains(page, "QIAseq miRNA")
+        self.assertContains(page, "adapter AACTGTAGGCACCATCAAT, 12-nt UMI after the adapter")
+        self.assertContains(page, "protocol: Qiaseq")  # the protocol sRNAbench reports (results.json preproc)
+        # own adapter with UMIs: random bases at both ends, or a UMI after the adapter
+        Job.objects.all().delete()
+        r, run = self.post(protocol="custom", adapter="tggaattctcgg", random_5p=4, random_3p=4, umi="rfra")
+        cmd = [str(c) for c in run.call_args_list[-1].args[0]]
+        self.assertEqual(cmd[cmd.index("--umi_design") + 1], "rfra_4N4N")
+        Job.objects.all().delete()
+        r, run = self.post(protocol="custom", adapter="AACTGTAGGCACCATCAAT", umi="fa", umi_length=12)
+        cmd = [str(c) for c in run.call_args_list[-1].args[0]]
+        self.assertEqual(cmd[cmd.index("--umi_design") + 1], "fa_12")
+        Job.objects.all().delete()
+        r, run = self.post(protocol="custom", adapter="TGGAATTCTCGG", umi="rfra")
+        self.assertContains(r, "number of random nt")
+        self.assertFalse(Job.objects.exists())
 
     def test_own_mirna_reference(self):
         r, run = self.post(mirdb="own", mature=SimpleUploadedFile("m.fa", b">Hsa-Mir-21_5p\nUAGCUUAUCAGACUGAUGUUGA\n"),

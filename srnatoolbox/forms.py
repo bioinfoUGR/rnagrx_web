@@ -1,7 +1,9 @@
 """Form of the sRNAbench tool: settings for a selection of samples of a dataset."""
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 
 from django import forms
 
@@ -9,24 +11,56 @@ from jobs.fasta import FastaField
 
 from . import species as species_index
 
-# --protocol values of sRNAbench, as offered on the form (CLI aliases left out)
-PROTOCOLS = [
-    ("guess", "Detect from the reads (recommended)"),
-    ("Illumina", "Illumina TruSeq small RNA"),
-    ("Illumina2", "Illumina, older adapter (v1.5)"),
-    ("NextFlex", "NEXTflex (4 random nt on both ends)"),
-    ("NextFlex4", "NEXTflex v4"),
-    ("Qiaseq", "QIAseq miRNA (UMIs)"),
-    ("NEB", "NEBNext small RNA"),
-    ("NEBR4", "NEBNext with 4 random nt (NEBR4)"),
-    ("NEBLB", "NEBNext low-bias (NEBLB)"),
-    ("BGI", "BGI / MGI"),
-    ("VAHTS", "VAHTS small RNA"),
-    ("D", "D-Plex (Diagenode)"),
-    ("trimmed", "Reads are already adapter-trimmed"),
-    ("custom", "Other: give the 3' adapter below"),
-]
-PROTOCOL_LABELS = dict(PROTOCOLS)
+# Library protocols of sRNAbench: protocols.json is written from the installed srnatoolbox_py by
+# `manage.py srnatoolbox_protocols` (adapters, random bases, UMI designs); the labels are the web site's.
+PROTOCOL_FILE = Path(__file__).with_name("protocols.json")
+KIT_LABELS = {
+    "TrueSeq": "Illumina TruSeq small RNA",
+    "Qiaseq": "QIAseq miRNA, or Illumina's current small RNA kit (same design, 12-nt UMI)",
+    "Illumina2": "Illumina, older adapter (v1.5)",
+    "NextFlex": "NEXTflex v2/v3 (4 random nt on both ends)",
+    "NextFlex4": "NEXTflex v4",
+    "NextFlexUmi": "NEXTflex with UMIs (4 + 4 nt)",
+    "NEB": "NEBNext small RNA",
+    "NEBR4": "NEBNext with 4 random nt on both ends",
+    "NEBLB": "NEBNext low-bias",
+    "IsoSeek": "IsoSeek (5 random nt on both ends)",
+    "IsoSeekUmi": "IsoSeek with UMIs (5 + 5 nt)",
+    "VAHTS": "VAHTS small RNA",
+    "BGI": "BGI / MGI",
+    "SMARTer": "SMARTer smRNA (Takara, poly(A))",
+    "Dplex": "D-Plex (Diagenode)",
+}
+# protocol values stored by earlier versions of this site -> current name (the old "Illumina" was TruSeq)
+LEGACY_PROTOCOLS = {"Illumina": "TrueSeq", "D": "Dplex"}
+
+
+def load_kits() -> dict[str, dict]:
+    try:
+        return json.loads(PROTOCOL_FILE.read_text())["protocols"]
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+KITS = load_kits()
+PROTOCOLS = ([("guess", "Detect from the reads (recommended)")]
+             + [(k, KIT_LABELS.get(k, KITS[k].get("protocol_name", k))) for k in KIT_LABELS if k in KITS]
+             + [(k, v.get("protocol_name", k)) for k, v in sorted(KITS.items()) if k not in KIT_LABELS]
+             + [("trimmed", "Reads are already adapter-trimmed"),
+                ("custom", "Other: your own adapter and random bases / UMIs below")])
+PROTOCOL_LABELS = {**dict(PROTOCOLS), "Illumina": "Illumina TruSeq small RNA (named Illumina on the older site)"}
+UMI_CHOICES = [("", "No UMIs"), ("rfra", "The random bases at both ends are UMIs"),
+               ("fa", "UMI of n nt right after the adapter")]
+
+
+def umi_text(design: str) -> str:
+    if design.startswith("rfra_"):
+        return "random bases are UMIs"
+    if design.startswith("fa_"):
+        return f"{design[3:]}-nt UMI after the adapter"
+    return design
+
+
 MIRNA_REFS = [
     ("mg", "MirGeneDB"),
     ("mb", "miRBase"),
@@ -37,7 +71,7 @@ MIRNA_REFS = [
 MIRNA_LABELS = dict(MIRNA_REFS)
 ADAPTER_RE = re.compile(r"^[ACGTN]{6,60}$")
 # parameters of earlier jobs that can be copied into a new form ("start from the settings of a job")
-COPYABLE = ["species", "mirdb", "protocol", "adapter", "random_5p", "random_3p", "min_len", "max_len",
+COPYABLE = ["species", "mirdb", "protocol", "adapter", "random_5p", "random_3p", "umi", "umi_length", "min_len", "max_len",
             "min_rc", "mm", "adapter_mm", "min_adapter_length", "low_complexity", "seed_expression"]
 
 
@@ -61,9 +95,13 @@ class SrnabenchForm(forms.Form):
     protocol = forms.ChoiceField(label="Library preparation protocol", choices=PROTOCOLS, initial="guess",
                                  widget=forms.Select(attrs={"class": "form-select"}))
     adapter = forms.CharField(label="3' adapter", required=False, max_length=60,
-                              widget=forms.TextInput(attrs={"class": "form-control", "placeholder": "TGGAATTCTCGG…"}))
-    random_5p = _num("Random nt at the 5' end", 0, 0, 20)
-    random_3p = _num("Random nt at the 3' end", 0, 0, 20)
+                              widget=forms.TextInput(attrs={"class": "form-control font-monospace",
+                                                            "placeholder": "TGGAATTCTCGG…", "spellcheck": "false"}))
+    random_5p = _num("Random nt at the 5' end", 0, 0, 30)
+    random_3p = _num("Random nt at the 3' end", 0, 0, 30)
+    umi = forms.ChoiceField(label="UMIs", choices=UMI_CHOICES, required=False,
+                            widget=forms.Select(attrs={"class": "form-select"}))
+    umi_length = _num("UMI length (nt)", 12, 4, 30, required=False)
     min_len = _num("Min. read length", 15, 10, 100)
     max_len = _num("Max. read length", None, 15, 1000, required=False)
     min_rc = _num("Min. read count", 1, 1, 1000)
@@ -77,6 +115,9 @@ class SrnabenchForm(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        proto = self.initial.get("protocol")
+        if proto in LEGACY_PROTOCOLS:
+            self.initial["protocol"] = LEGACY_PROTOCOLS[proto]
         for name in ("low_complexity", "seed_expression"):
             self.fields[name].widget.attrs["class"] = "form-check-input"
 
@@ -99,8 +140,13 @@ class SrnabenchForm(forms.Form):
                                     f"Choose another reference.")
         if sp is not None and not sp.has_genome and ref == "own":
             self.add_error("mirdb", "For species without genome, use one of the microRNA databases.")
-        if data.get("protocol") == "custom" and not ADAPTER_RE.match(data.get("adapter", "")):
-            self.add_error("adapter", "Give the 3' adapter sequence (6 to 60 of A, C, G, T, N).")
+        if data.get("protocol") == "custom":
+            if not ADAPTER_RE.match(data.get("adapter", "")):
+                self.add_error("adapter", "Give the 3' adapter sequence (6 to 60 of A, C, G, T, N).")
+            if data.get("umi") == "rfra" and not (data.get("random_5p") or data.get("random_3p")):
+                self.add_error("umi", "Give the number of random nt at the 5' and/or 3' end.")
+            if data.get("umi") == "fa" and not data.get("umi_length"):
+                self.add_error("umi_length", "Give the UMI length.")
         if data.get("max_len") and data.get("min_len") and data["max_len"] < data["min_len"]:
             self.add_error("max_len", "Must not be smaller than the minimum length.")
         return data
@@ -112,8 +158,15 @@ class SrnabenchForm(forms.Form):
         p = {k: d.get(k) for k in COPYABLE if k in d}
         p.update({"species": sp.key, "species_name": sp.label(), "taxon": sp.taxon, "accession": sp.accession,
                   "genome": sp.has_genome})
-        if d["protocol"] != "custom":
-            p.update(adapter="", random_5p=0, random_3p=0)
+        if d["protocol"] == "custom":
+            umi = d.get("umi") or ""
+            p["umi_design"] = (f"rfra_{d.get('random_5p') or 0}N{d.get('random_3p') or 0}N" if umi == "rfra"
+                               else f"fa_{d['umi_length']}" if umi == "fa" else "")
+        else:
+            # a named kit: its definition at submit time, shown on the job page
+            kit = KITS.get(d["protocol"], {})
+            p.update(adapter=kit.get("adapter_sequence", ""), random_5p=kit.get("random_5p", 0),
+                     random_3p=kit.get("random_3p", 0), umi="", umi_design=kit.get("umi_design", ""))
         for name in ("mature", "hairpin", "libs", "spikes"):
             if d.get(name):
                 p[f"{name}_file"] = d[name].describe(d[name].filename)
@@ -143,9 +196,9 @@ COUNT_TYPES = [
 ]
 COUNT_LABELS = dict(COUNT_TYPES)
 FILTER_MODES = [
-    ("min_per_group", "All samples of at least one group reach the threshold"),
-    ("simple_mean", "The mean over all samples reaches the threshold"),
-    ("fraction", "Most samples are above zero"),
+    ("min_per_group", "All samples of at least one group reach the min. read count"),
+    ("simple_mean", "The mean over all samples reaches the min. read count"),
+    ("fraction", "A fraction of the samples reaches the min. read count"),
 ]
 FILTER_LABELS = dict(FILTER_MODES)
 
@@ -174,8 +227,8 @@ class SrnadeForm(forms.Form):
                                    initial="rcadj", widget=forms.Select(attrs={"class": "form-select"}))
     filter_mode = forms.ChoiceField(label="Expression filter", choices=FILTER_MODES, initial="min_per_group",
                                     widget=forms.Select(attrs={"class": "form-select"}))
-    min_rc = _float("Min. read count", 1, 0, 10000, "1")
-    min_rpm = _float("Min. RPM", 1, 0, 10000, "0.1")
+    min_rc = _float("Min. read count", 10, 0, 10000, "1")
+    filter_min_fraction = _float("Fraction of samples (for “a fraction of the samples”)", 0.5, 0.01, 1, "0.05")
 
     def __init__(self, *args, parent, column: str = "", **kwargs):
         super().__init__(*args, **kwargs)
@@ -215,4 +268,5 @@ class SrnadeForm(forms.Form):
         d = self.cleaned_data
         return {"column": d["column"], "groups": sorted(d["counts"]), "library_type": d["library_type"],
                 "method": d["method"], "fdr": d["fdr"], "log2fc": d["log2fc"], "count_type": d["count_type"],
-                "filter_mode": d["filter_mode"], "min_rc": d["min_rc"], "min_rpm": d["min_rpm"]}
+                "filter_mode": d["filter_mode"], "min_rc": d["min_rc"],
+                "filter_min_fraction": d["filter_min_fraction"]}

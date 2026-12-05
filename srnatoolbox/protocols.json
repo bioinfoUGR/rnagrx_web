@@ -1,0 +1,154 @@
+{
+ "choices": [
+  "B",
+  "BGI",
+  "D",
+  "Dplex",
+  "I",
+  "I2",
+  "Illumina",
+  "Illumina2",
+  "IsoSeek",
+  "IsoSeekUmi",
+  "N",
+  "NEB",
+  "NEBLB",
+  "NEBR4",
+  "NF",
+  "NF4",
+  "NLB",
+  "NR4",
+  "NewEngland",
+  "NextFlex",
+  "NextFlex4",
+  "NextFlexUmi",
+  "Q",
+  "Qiaseq",
+  "S",
+  "SMARTer",
+  "T",
+  "TruSeq",
+  "TrueSeq",
+  "VAHTS",
+  "b",
+  "guess",
+  "i",
+  "i2",
+  "n"
+ ],
+ "protocols": {
+  "BGI": {
+   "adapter_R2": "AAGTCGGATCGTAGCCATGCTGAGGG",
+   "adapter_sequence": "AAGTCGGAGGCCAAGCGGTCTTAGGAAGACAA",
+   "protocol_name": "BGI"
+  },
+  "Dplex": {
+   "adapter_R2": "GATCGTCGGACTGTAGAACTCTGAAC",
+   "adapter_sequence": "AAAAAAAAACAAAAAAAAAAGATCGGAAGAGCACACGTCTG",
+   "protocol_name": "Dplex",
+   "random_3p": 0,
+   "random_5p": 16
+  },
+  "Illumina2": {
+   "adapter_R2": "GATCGTCGGACTGTAGAACTCTGAAC",
+   "adapter_sequence": "TCGTATGCCGTCTTCTGCTTGT",
+   "protocol_name": "Illumina2"
+  },
+  "IsoSeek": {
+   "adapter_R2": "GATCGTCGGACTGTAGAACTCTGAAC",
+   "adapter_sequence": "AGATCGGAAGAGCACACGTCT",
+   "protocol_name": "IsoSeek",
+   "random_3p": 5,
+   "random_5p": 5
+  },
+  "IsoSeekUmi": {
+   "adapter_R2": "GATCGTCGGACTGTAGAACTCTGAAC",
+   "adapter_sequence": "AGATCGGAAGAGCACACGTCT",
+   "protocol_name": "IsoSeek_umi",
+   "random_3p": 5,
+   "random_5p": 5,
+   "umi_design": "rfra_5N5N"
+  },
+  "NEB": {
+   "adapter_R2": "GATCGTCGGACTGTAGAACTCTGAAC",
+   "adapter_sequence": "AGATCGGAAGAGCACACGTCT",
+   "protocol_name": "NEB"
+  },
+  "NEBLB": {
+   "adapter_R2": "AGATCGGAAGAGCGTCGTGTAGGGAAAGAGTGT",
+   "adapter_sequence": "AGATCGGAAGAGCACACGTCTG",
+   "protocol_name": "NEB Low Bias"
+  },
+  "NEBR4": {
+   "adapter_R2": "GATCGTCGGACTGTAGAACTCTGAAC",
+   "adapter_sequence": "AGATCGGAAGAGCACACGTCT",
+   "protocol_name": "NEBR4",
+   "random_3p": 4,
+   "random_5p": 4
+  },
+  "NextFlex": {
+   "adapter_R2": "GATCGTCGGACTGTAGAACTCTGAAC",
+   "adapter_sequence": "TGGAATTCTCGGGTGCCAAGGG",
+   "protocol_name": "NextFlex v.2/3",
+   "random_3p": 4,
+   "random_5p": 4
+  },
+  "NextFlex4": {
+   "adapter_R2": "AGATCGGAAGAGCGTCGTGTAGGGAAAGAGTGT",
+   "adapter_sequence": "TGGAATTCTCGGGTGCCAAGGG",
+   "protocol_name": "NextFlex v4",
+   "random_3p": 0,
+   "random_5p": 0
+  },
+  "NextFlexUmi": {
+   "adapter_R2": "GATCGTCGGACTGTAGAACTCTGAAC",
+   "adapter_sequence": "TGGAATTCTCGGGTGCCAAGGG",
+   "protocol_name": "NextFlex_umi",
+   "random_3p": 4,
+   "random_5p": 4,
+   "umi_design": "rfra_4N4N"
+  },
+  "Qiaseq": {
+   "adapter_R2": "GTTCAGAGTTCTACAGTCCGACGATC",
+   "adapter_sequence": "AACTGTAGGCACCATCAAT",
+   "protocol_name": "Qiaseq",
+   "umi_design": "fa_12"
+  },
+  "SMARTer": {
+   "adapter_R2": "GATCGTCGGACTGTAGAACTCTGAAC",
+   "adapter_sequence": "AAAAAAAAAAAA",
+   "protocol_name": "SMARTer"
+  },
+  "TrueSeq": {
+   "adapter_R2": "GATCGTCGGACTGTAGAACTCTGAAC",
+   "adapter_sequence": "TGGAATTCTCGGGTGCCAAGGG",
+   "protocol_name": "TrueSeq"
+  },
+  "VAHTS": {
+   "adapter_R2": "GATCGTCGGACTGTAGAACTCTGAAC",
+   "adapter_sequence": "AGATCGGAAGAGCACACGTCTG",
+   "protocol_name": "VAHTS"
+  }
+ },
+ "synonyms": {
+  "B": "BGI",
+  "D": "Dplex",
+  "I": "Qiaseq",
+  "I2": "Illumina2",
+  "Illumina": "Qiaseq",
+  "N": "NEB",
+  "NF": "NextFlex",
+  "NF4": "NextFlex4",
+  "NLB": "NEBLB",
+  "NR4": "NEBR4",
+  "NewEngland": "NEB",
+  "Q": "Qiaseq",
+  "S": "SMARTer",
+  "T": "TrueSeq",
+  "TruSeq": "TrueSeq",
+  "b": "BGI",
+  "i": "Qiaseq",
+  "i2": "Illumina2",
+  "n": "NEB"
+ }
+}

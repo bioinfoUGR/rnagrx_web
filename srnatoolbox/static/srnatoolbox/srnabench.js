@@ -75,8 +75,54 @@
   }
   form.addEventListener("change", (e) => {
     if (e.target.name === "mirdb") toggleOwn();
-    if (e.target.name === "protocol") document.getElementById("custom-adapter").hidden = e.target.value !== "custom";
+    if (e.target.name === "protocol") fillProtocol();
+    if (e.target.name === "umi") toggleUmiLength();
   });
+
+  // ---- protocol: the kit's adapter, random bases and UMIs are shown; editing them means "own adapter"
+  const kits = JSON.parse(document.getElementById("protocol-kits").textContent);
+  const protocol = form.querySelector("select[name=protocol]");
+  const detail = {adapter: form.querySelector("input[name=adapter]"), r5: form.querySelector("input[name=random_5p]"),
+    r3: form.querySelector("input[name=random_3p]"), umi: form.querySelector("select[name=umi]"),
+    umiLength: form.querySelector("input[name=umi_length]")};
+  const note = document.getElementById("protocol-note");
+
+  function toggleUmiLength() {
+    document.getElementById("umi-length-box").hidden = detail.umi.value !== "fa";
+  }
+
+  function fillProtocol() {
+    const p = protocol.value;
+    const kit = kits[p];
+    if (kit) {
+      const design = kit.umi_design || "";
+      detail.adapter.value = kit.adapter_sequence || "";
+      detail.r5.value = kit.random_5p || 0;
+      detail.r3.value = kit.random_3p || 0;
+      detail.umi.value = design.startsWith("rfra_") ? "rfra" : design.startsWith("fa_") ? "fa" : "";
+      if (design.startsWith("fa_")) detail.umiLength.value = design.slice(3);
+      note.textContent = `${protocol.options[protocol.selectedIndex].text}: change any value to use your own adapter.`;
+    } else if (p === "guess" || p === "trimmed") {
+      detail.adapter.value = "";
+      detail.r5.value = 0;
+      detail.r3.value = 0;
+      detail.umi.value = "";
+      note.textContent = p === "guess"
+        ? "Adapter and random bases are detected per sample. UMIs cannot be detected: for a UMI kit choose the kit, or give your own adapter below."
+        : "No adapter or random bases are removed.";
+    } else {
+      note.textContent = "Your own adapter: give the 3' adapter as it appears in the reads, the random nt to remove, and whether they are UMIs.";
+    }
+    toggleUmiLength();
+  }
+
+  Object.values(detail).forEach((el) => el.addEventListener("input", () => {
+    if (protocol.value !== "custom") {
+      protocol.value = "custom";
+      fillProtocol();
+    }
+  }));
+  fillProtocol();
   const copy = document.getElementById("copy-from");
   if (copy) copy.addEventListener("change", () => {
     window.location.search = copy.dataset.base.replace(/^\?/, "") + (copy.value ? "&from=" + encodeURIComponent(copy.value) : "");

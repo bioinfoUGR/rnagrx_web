@@ -88,7 +88,8 @@
       el.innerHTML = '<p class="small text-secondary p-3">Tick at least three samples for a PCA.</p>';
       return;
     }
-    el.innerHTML = "";
+    // clear only the message: clearing a drawn chart breaks the next Plotly.react
+    if (!el.data) el.innerHTML = "";
     const groupOf = Object.fromEntries(data.samples.map((s) => [s.name, s.group]));
     const inUse = new Set(names);
     const traces = [];

@@ -90,18 +90,25 @@
     <div class="row g-3">
       <div class="col-lg-6">
         <label class="form-label small fw-semibold" for="{{ form.protocol.id_for_label }}">{{ form.protocol.label }}</label>{{ form.protocol }}
-        <div class="form-text">Sets the 3' adapter and the random nucleotides or UMIs to remove.</div>
+        <div class="form-text">Sets the 3' adapter and the random nucleotides or UMIs to remove; change the values
+          below for your own adapter.</div>
         {% for e in form.protocol.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
       </div>
       {% include "srnatoolbox/_field.html" with f=form.min_len col="col-6 col-lg-2" %}
       {% include "srnatoolbox/_field.html" with f=form.max_len col="col-6 col-lg-2" optional=True %}
       {% include "srnatoolbox/_field.html" with f=form.min_rc col="col-6 col-lg-2" %}
     </div>
-    <div class="row g-3 mt-1" id="custom-adapter" {% if form.protocol.value != "custom" %}hidden{% endif %}>
-      {% include "srnatoolbox/_field.html" with f=form.adapter col="col-md-4" %}
-      {% include "srnatoolbox/_field.html" with f=form.random_5p col="col-md-4" %}
-      {% include "srnatoolbox/_field.html" with f=form.random_3p col="col-md-4" %}
-    </div>
+    <fieldset class="protocol-detail mt-3" id="protocol-detail">
+      <legend class="visually-hidden">Adapter, random bases and UMIs</legend>
+      <p class="small text-secondary mb-2" id="protocol-note" aria-live="polite"></p>
+      <div class="row g-3">
+        {% include "srnatoolbox/_field.html" with f=form.adapter col="col-lg-5" %}
+        {% include "srnatoolbox/_field.html" with f=form.random_5p col="col-6 col-lg-2" %}
+        {% include "srnatoolbox/_field.html" with f=form.random_3p col="col-6 col-lg-2" %}
+        {% include "srnatoolbox/_field.html" with f=form.umi col="col-8 col-lg-2" %}
+        <div class="col-4 col-lg-1" id="umi-length-box">{% include "srnatoolbox/_field.html" with f=form.umi_length col="" %}</div>
+      </div>
+    </fieldset>
     <div class="row g-3 mt-1">
       <div class="col-6 col-lg-2"><label class="form-label small fw-semibold" for="{{ form.mm.id_for_label }}">{{ form.mm.label }}</label>{{ form.mm }}</div>
     </div>
@@ -128,5 +135,6 @@
     <button class="btn btn-primary" type="submit" {% if problems %}disabled{% endif %}>Start sRNAbench</button>
   </div>
 </form>
+{{ kits|json_script:"protocol-kits" }}
 {% endblock %}
 {% block scripts %}<script src="{% static 'srnatoolbox/srnabench.js' %}"></script>{% endblock %}

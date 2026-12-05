@@ -122,7 +122,9 @@ def de_settings_rows(job: Job) -> list[tuple[str, str]]:
             ("Significant", f"FDR < {p.get('fdr')}, |log2 fold change| ≥ {p.get('log2fc')}"),
             ("Multi-mapping reads", COUNT_LABELS.get(p.get("count_type"), p.get("count_type"))),
             ("Expression filter", f"{FILTER_LABELS.get(p.get('filter_mode'), p.get('filter_mode'))}; "
-                                  f"min. read count {p.get('min_rc')}, min. RPM {p.get('min_rpm')}")]
+                                  f"min. read count {p.get('min_rc')}"
+                                  + (f", fraction {p.get('filter_min_fraction')}" if p.get("filter_mode") == "fraction"
+                                     else ""))]
 
 
 def srnade_job_view(request, job: Job):

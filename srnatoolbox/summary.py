@@ -107,6 +107,17 @@ def mirna_table(directory: Path, res: dict) -> pd.DataFrame | None:
     return df
 
 
+def _protocol(res: dict) -> str:
+    """The protocol sRNAbench used: detected or named (preproc.protocol), else the --protocol given."""
+    used = (res.get("preproc") or {}).get("protocol")
+    if isinstance(used, dict) and used.get("name"):
+        name = str(used["name"])
+        if name == "Customized" and used.get("adapter_sequence"):
+            name += f" (adapter {used['adapter_sequence']})"
+        return name
+    return str((res.get("parameters") or {}).get("protocol") or "")
+
+
 def sample_stats(directory: Path, name: str, res: dict) -> dict:
     pre = res.get("preproc") or {}
     reads = _num(res.get("rc"))
@@ -115,7 +126,7 @@ def sample_stats(directory: Path, name: str, res: dict) -> dict:
     table = mirna_table(directory, res)
     detected = int((table["RC"] > 0).groupby(level=0).any().sum()) if table is not None and "RC" in table else 0
     return {
-        "name": name, "protocol": (res.get("parameters") or {}).get("protocol", ""),
+        "name": name, "protocol": _protocol(res),
         "raw": _num(pre.get("raw_reads")), "adapter_dimers": _num(pre.get("adapter_dimer_reads")),
         "too_short": _num(pre.get("ultra_short_reads")) + _num(pre.get("length_filtered_reads")),
         "filtered": sum(_num(pre.get(k)) for k in ("low_complexity_filtered", "quality_filtered_reads",

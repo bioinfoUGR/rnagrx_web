@@ -39,7 +39,8 @@ VALUE_LABELS = {"z": "z-score per microRNA", "log": "log2(RPM + 1)", "rpm": "RPM
 LINKAGES = {"complete": "complete", "average": "average", "single": "single", "ward": "Ward"}
 VALUES = {"z": "z-scores of log2(RPM + 1) per row", "log": "log2(RPM + 1)", "rpm": "RPM"}
 MAX_COMPONENTS = 10
-FLAG_FACTOR = 3.0  # correlation tab: mean r within the group below median - FLAG_FACTOR x scaled MAD
+FLAG_FACTOR = 3.0  # correlation tab: mean r within the group below median - FLAG_FACTOR x scaled MAD ...
+FLAG_MIN_GAP = 0.01  # ... and at least this far below the median (small groups often have a MAD near 0)
 Z_CLIP = 3.0
 
 
@@ -284,7 +285,7 @@ def heatmap(job: Job, parent: Parent, s: Settings) -> dict:
         if missing:
             note = f"Not in this table or without reads: {', '.join(missing[:20])}" + (" …" if len(missing) > 20 else "")
     if len(rows) < 2:
-        raise ExploreError((note + " " if note else "") + "The heatmap needs at least two microRNAs.")
+        raise ExploreError((note + ". " if note else "") + "The heatmap needs at least two microRNAs.")
 
     sub = rpm.loc[rows]
     logv = np.log2(sub.to_numpy(dtype=float) + 1)
@@ -383,6 +384,21 @@ def pca(job: Job, parent: Parent, s: Settings) -> dict:
     }
 
 
+def _outliers(within, group_of):
+    """Samples whose mean within-group correlation is far below the median of their group (groups of >= 3)."""
+    flagged = set()
+    for g in set(group_of.values()):
+        names = [n for n in within if group_of[n] == g]
+        if len(names) < 3:
+            continue
+        vals = [within[n] for n in names]
+        med = statistics.median(vals)
+        mad = statistics.median(abs(v - med) for v in vals) * 1.4826
+        limit = med - max(FLAG_FACTOR * mad, FLAG_MIN_GAP)
+        flagged |= {n for n in names if within[n] < limit}
+    return flagged
+
+
 def correlation(job: Job, parent: Parent, s: Settings) -> dict:
     rpm = load_rpm(job, s.table, s.samples)
     rows = _top_variable(rpm, s.corr_n)
@@ -414,14 +430,7 @@ def correlation(job: Job, parent: Parent, s: Settings) -> dict:
         mates = [m for m in samples if m != n and group_of[m] == group_of[n]]
         if mates:
             within[n] = float(np.mean([r[idx[n], idx[m]] for m in mates]))
-    flagged = set()
-    for g in set(group_of.values()):
-        vals = [within[n] for n in samples if group_of[n] == g and n in within]
-        if len(vals) < 3:
-            continue
-        med = statistics.median(vals)
-        mad = statistics.median(abs(v - med) for v in vals) * 1.4826 or 0.005
-        flagged |= {n for n in samples if group_of[n] == g and n in within and within[n] < med - FLAG_FACTOR * mad}
+    flagged = _outliers(within, group_of)
     similar = sorted(({"name": n, "group": group_of[n], "r": round(within[n], 4), "flag": n in flagged}
                       for n in within), key=lambda x: x["r"])
 

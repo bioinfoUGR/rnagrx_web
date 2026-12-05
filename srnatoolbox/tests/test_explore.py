@@ -192,3 +192,10 @@ class ParseTests(TestCase):
         self.assertEqual(s.anno, [])
         self.assertEqual(s.samples, ["A", "B"])
         self.assertFalse(s.cluster_rows)  # form sent, box not ticked
+
+    def test_outliers_need_a_real_gap(self):
+        group_of = dict.fromkeys(["a", "b", "c", "d"], "x") | {"e": "y", "f": "y"}
+        within = {"a": 0.9956, "b": 0.9955, "c": 0.9945, "d": 0.9926, "e": 0.5, "f": 0.9}  # tiny spread, group y < 3
+        self.assertEqual(explore._outliers(within, group_of), set())
+        within["d"] = 0.971
+        self.assertEqual(explore._outliers(within, group_of), {"d"})

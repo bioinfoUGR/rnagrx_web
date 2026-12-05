@@ -99,7 +99,7 @@ STUDY_SQL = "SELECT id, title, abstract, pubmed_ids, created_at FROM studies"
 
 def clean(value) -> str | None:
     """Strip a categorical/text value; empty becomes None. No other normalisation:
-    values are curated in the pipeline (see ~/www/misradb2_metadata_curation.md)."""
+    values are curated in the pipeline (see misradb2_metadata_curation.md, the note for the pipeline)."""
     if value is None:
         return None
     if isinstance(value, bool):

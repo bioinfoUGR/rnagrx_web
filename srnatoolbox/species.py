@@ -1,7 +1,8 @@
 """Species that sRNAbench can use, for the species search box.
 
 - Species with a genome: SRNATOOLBOX_DB/species.json (accession -> taxon, names). All small RNA classes are
-  profiled.
+  profiled. Genome-aided profiling needs a bowtie index of the genome (files.json entry, else
+  sequences/<acc>/<acc>_canon.fa, as sRNAbench looks for it); sRNAbench never builds it during a job.
 - Species with microRNAs only: the species lists of the four microRNA databases
   (SRNATOOLBOX_DB/mirna/*_Species_TaxonID.txt: taxon id, scientific name, short name). sRNAbench runs in
   microRNA-only mode with --taxon_id.
@@ -34,6 +35,7 @@ class Species:
     common: str = ""
     accession: str = ""
     dbs: list[str] = field(default_factory=list)
+    genome_index: bool = False  # a bowtie index of the genome exists (genome-aided profiling)
 
     @property
     def has_genome(self) -> bool:
@@ -44,7 +46,8 @@ class Species:
 
     def as_dict(self) -> dict:
         return {"key": self.key, "taxon": self.taxon, "name": self.name, "common": self.common,
-                "accession": self.accession, "dbs": self.dbs, "genome": self.has_genome}
+                "accession": self.accession, "dbs": self.dbs, "genome": self.has_genome,
+                "genome_index": self.genome_index}
 
 
 _lock = threading.Lock()
@@ -53,7 +56,7 @@ _cache: dict = {"stamp": None, "species": {}}
 
 def _files() -> list[Path]:
     root = Path(settings.SRNATOOLBOX_DB or "/nonexistent")
-    return [root / "species.json"] + [root / "mirna" / f for _, f in MIRNA_DBS.values()]
+    return [root / "species.json", root / "files.json"] + [root / "mirna" / f for _, f in MIRNA_DBS.values()]
 
 
 def _stamp() -> tuple:
@@ -64,6 +67,18 @@ def _stamp() -> tuple:
         except OSError:
             out.append(None)
     return tuple(out)
+
+
+BOWTIE_INDEX = (".1", ".2", ".3", ".4", ".rev.1", ".rev.2")
+
+
+def _has_index(root: Path, acc: str, files: dict) -> bool:
+    entry = files.get(acc) or {}
+    genomes = entry.get("genome") or []
+    rel = (genomes[0].get("file") if genomes and isinstance(genomes[0], dict) else None) or \
+        f"sequences/{acc}/{acc}_canon.fa"
+    base = Path(rel) if Path(rel).is_absolute() else root / rel
+    return any(all(Path(f"{base}{part}.{ext}").is_file() for part in BOWTIE_INDEX) for ext in ("ebwt", "ebwtl"))
 
 
 def _build() -> dict[str, Species]:
@@ -89,11 +104,16 @@ def _build() -> dict[str, Species]:
         genomes = json.loads((root / "species.json").read_text())
     except (OSError, ValueError):
         genomes = {}
+    try:
+        files = json.loads((root / "files.json").read_text())
+    except (OSError, ValueError):
+        files = {}
     for acc, info in genomes.items():
         taxon = str(info.get("taxon_id") or info.get("tax_id") or "")
         genome_taxa.add(taxon)
         species[acc] = Species(key=acc, taxon=taxon, name=info.get("organism_name", acc),
-                               common=info.get("common_name", ""), accession=acc, dbs=by_taxon.get(taxon, []))
+                               common=info.get("common_name", ""), accession=acc, dbs=by_taxon.get(taxon, []),
+                               genome_index=_has_index(root, acc, files if isinstance(files, dict) else {}))
     for taxon, dbs in by_taxon.items():
         if taxon not in genome_taxa:
             species[f"taxon:{taxon}"] = Species(key=f"taxon:{taxon}", taxon=taxon, name=names[taxon], dbs=dbs)

@@ -26,6 +26,10 @@ DB = Path(tempfile.mkdtemp(prefix="srnatoolbox_db_test_"))
     "9606\tHomo sapiens\thsa\n34506\tStrongyloides ratti\tstr\n7668\tStrongylocentrotus purpuratus\tspu\n")
 (DB / "mirna" / "pMiren_Species_TaxonID.txt").write_text("3702\tArabidopsis thaliana\tAth\n")
 (DB / "mirna" / "miRCarta_Species_TaxonID.txt").write_text("34506\tStrongyloides ratti\tstr\n")
+# a bowtie index of the human genome (genome-aided profiling); the rat genome has none
+(DB / "sequences" / "GCF_000001405.40").mkdir(parents=True)
+for _part in (".1", ".2", ".3", ".4", ".rev.1", ".rev.2"):
+    (DB / "sequences" / "GCF_000001405.40" / f"GCF_000001405.40_canon.fa{_part}.ebwt").write_text("")
 
 
 def fake_srnabench(cmd, **kwargs):
@@ -59,8 +63,14 @@ def fake_srnabench(cmd, **kwargs):
                                                      "tRNA_+\t1\t10\t20\t10\nunassigned\t4\t40\t80\t30\n")
         (d / "stat" / "reads_length.tsv").write_text("Read length\tur\tur_perc\trc\trc_perc\trpm\n"
                                                      "21\t1\t10\t20\t20\t0\n22\t2\t20\t80\t80\t0\n")
+        mode = cmd[cmd.index("--profiling_mode") + 1]
+        genome = {"genome": {"reads_pct": 80.0 - 10 * i, "perfect_reads_pct": 50.0, "unassigned_genome_pct": 3.5,
+                             "input_mapped_reads_only": False}} if mode == "genome" else {}
         (d / "results.json").write_text(json.dumps({
-            "parameters": {"protocol": "Illumina"}, "rc": 1000.0, "ur": 50,
+            **genome,
+            "parameters": {"protocol": "Illumina", "profiling_mode": mode, "profiling_mode_used": mode,
+                           "libs_assignment": cmd[cmd.index("--libs_assignment") + 1],
+                           "genome_check": "--no_genome_check" not in cmd}, "rc": 1000.0, "ur": 50,
             "preproc": {"protocol": {"name": cmd[cmd.index("--protocol") + 1] if "--protocol" in cmd else "AdapterTrimmed"},
                         "raw_reads": 1200.0, "adapter_dimer_reads": 100, "ultra_short_reads": 50,
                         "length_filtered_reads": 50, "reads": 1000.0, "unique_reads": 50,
@@ -150,6 +160,7 @@ class SrnabenchJobTests(TestCase):
     def post(self, **extra):
         data = {"dataset": self.ds.slug, "s": self.ids, "species": "GCF_000001405.40", "mirdb": "mg",
                 "protocol": "guess", "random_5p": 0, "random_3p": 0, "min_len": 15, "min_rc": 1, "mm": 1,
+                "profiling": "genome", "libs_assignment": "best",
                 "adapter_mm": 1, "min_adapter_length": 10, "low_complexity": "on", **extra}
         with mock.patch("jobs.commands.subprocess.run", side_effect=fake_srnabench) as run:
             r = self.client.post(self.url(), data)
@@ -177,6 +188,9 @@ class SrnabenchJobTests(TestCase):
         self.assertEqual(cmd[cmd.index("--samples_sep") + 1], "\t")
         self.assertIn("--libs", cmd)
         self.assertNotIn("--graphics", cmd)
+        self.assertEqual(cmd[cmd.index("--profiling_mode") + 1], "genome")  # the default, human has an index
+        self.assertEqual(cmd[cmd.index("--libs_assignment") + 1], "best")
+        self.assertNotIn("--no_genome_check", cmd)
         # the sample sheet: lanes joined with ':', annotations as columns
         sheet = (job.directory() / "samples.tsv").read_text().splitlines()
         self.assertEqual(sheet[0], "file\tname\tgroup")
@@ -280,6 +294,55 @@ class SrnabenchJobTests(TestCase):
         r, run = self.post(species="")
         self.assertContains(r, "Please choose a species")
         self.assertFalse(Job.objects.exists())
+
+    def test_profiling(self):
+        self.assertTrue(species.get("GCF_000001405.40").genome_index)
+        self.assertFalse(species.get("GCF_036323735.1").genome_index)
+        page = self.client.get(self.url(), {"dataset": self.ds.slug, "s": self.ids})
+        self.assertContains(page, 'value="genome" checked')
+        hits = self.client.get(reverse("srnatoolbox:species_search"), {"q": "human"})
+        self.assertContains(hits, 'data-genome-index="1"')
+        hits = self.client.get(reverse("srnatoolbox:species_search"), {"q": "rat"})
+        self.assertContains(hits, 'data-genome-index=""')
+        # genome-aided: genome column, settings row, sample line, table column
+        self.post()
+        job = Job.objects.get()
+        r = self.client.get(job.get_absolute_url())
+        self.assertContains(r, "genome-aided · best match across libraries")
+        self.assertContains(r, ">Genome</th>")
+        self.assertContains(r, "80.0 %")
+        r = self.client.get(reverse("srnatoolbox:job_sample", args=[job.slug, "CTL_1"]))
+        self.assertContains(r, 'id="genome-line"')
+        self.assertContains(r, "3.5 %")
+        header = (job.directory() / "sample_summary.tsv").read_text().splitlines()[0]
+        self.assertIn("genome_percent\tunassigned_genomic_percent", header)
+        # libraries only, sequential, genome check off (ignored without genome mapping)
+        _, run = self.post(profiling="library", libs_assignment="sequential", keep_genome_better="on")
+        cmd = [str(c) for c in run.call_args_list[-1].args[0]]
+        self.assertEqual(cmd[cmd.index("--profiling_mode") + 1], "library")
+        self.assertEqual(cmd[cmd.index("--libs_assignment") + 1], "sequential")
+        self.assertNotIn("--no_genome_check", cmd)
+        job2 = Job.objects.latest("id")
+        r = self.client.get(job2.get_absolute_url())
+        self.assertContains(r, "libraries only · one library after the other")
+        self.assertNotContains(r, ">Genome</th>")
+        _, run = self.post(keep_genome_better="on")
+        self.assertIn("--no_genome_check", [str(c) for c in run.call_args_list[-1].args[0]])
+        # a genome without index: libraries only whatever the form says
+        _, run = self.post(species="GCF_036323735.1", profiling="genome")
+        cmd = [str(c) for c in run.call_args_list[-1].args[0]]
+        self.assertEqual(cmd[cmd.index("--profiling_mode") + 1], "library")
+        # rerunning keeps the settings
+        r = self.client.get(self.url(), {"dataset": self.ds.slug, "s": self.ids, "from": job2.slug})
+        self.assertContains(r, 'value="library" checked')
+        self.assertContains(r, 'value="sequential" selected')
+
+    def test_profiling_text(self):
+        from srnatoolbox.views_bench import profiling_text
+        self.assertIn("older sRNAbench", profiling_text({}, {}))
+        self.assertEqual(profiling_text({}, {"profiling_mode_used": "genome", "libs_assignment": "best",
+                                              "genome_check": True}), "genome-aided · best match across libraries")
+        self.assertIn("no genome index", profiling_text({"profiling": "genome"}, {"profiling_mode_used": "library"}))
 
     def test_no_protocol_hint(self):
         self.post()

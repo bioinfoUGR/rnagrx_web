@@ -26,7 +26,7 @@
         <thead><tr><th data-sort="text">Sample</th>{% if summary.group_column %}<th data-sort="text">{{ summary.group_column }}</th>{% endif %}
           <th class="num" data-sort="num">Raw reads</th><th class="num" data-sort="num">Adapter dimers</th><th class="num" data-sort="num">Too short</th>
           <th class="num" data-sort="num">In analysis</th><th class="num" data-sort="num">Unique</th><th class="num" data-sort="num">microRNA</th>
-          <th class="num" data-sort="num">microRNAs detected</th><th>Note</th></tr></thead>
+          <th class="num" data-sort="num">microRNAs detected</th>{% if summary.totals.genome %}<th class="num" data-sort="num" title="Reads in analysis that map to the genome">Genome</th>{% endif %}<th>Note</th></tr></thead>
         <tbody>
           {% for s in summary.samples %}
           <tr{% if s.flags %} class="row-flag"{% endif %}>
@@ -39,12 +39,13 @@
             <td class="num" data-value="{{ s.unique }}">{{ s.unique|floatformat:"0g" }}</td>
             <td class="num" data-value="{{ s.mirna_pct }}">{{ s.mirna_pct|floatformat:1 }} %</td>
             <td class="num" data-value="{{ s.mirnas }}">{{ s.mirnas|intcomma }}</td>
+            {% if summary.totals.genome %}<td class="num" data-value="{{ s.genome.pct|default_if_none:'-1' }}">{% if s.genome %}{{ s.genome.pct|floatformat:1 }} %{% if s.genome.mapped_only %}<span class="text-secondary" title="The input held only mapped reads, so the genome rate is not informative."> *</span>{% endif %}{% else %}–{% endif %}</td>{% endif %}
             <td class="small">{{ s.flags|join:", " }}</td>
           </tr>
           {% endfor %}
           {% for f in summary.failed %}
           <tr class="row-failed"><td data-value="{{ f.name }}">{{ f.name }}</td>{% if summary.group_column %}<td></td>{% endif %}
-            <td colspan="8" class="small"><span class="text-danger fw-semibold">no results</span> · {{ f.reason }}</td></tr>
+            <td colspan="{% if summary.totals.genome %}9{% else %}8{% endif %}" class="small"><span class="text-danger fw-semibold">no results</span> · {{ f.reason }}</td></tr>
           {% endfor %}
         </tbody>
       </table>

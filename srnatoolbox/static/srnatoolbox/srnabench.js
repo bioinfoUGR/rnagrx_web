@@ -10,7 +10,20 @@
   const chosen = document.getElementById("species-chosen");
   let active = -1;
 
-  function applySpecies(dbs, genome) {
+  function applyProfiling(index) {
+    const radios = [...form.querySelectorAll("input[name=profiling]")];
+    for (const radio of radios) {
+      if (radio.value !== "genome") continue;
+      radio.disabled = !index;
+      radio.parentElement.classList.toggle("text-secondary", !index);
+      radio.parentElement.querySelector(".profiling-note").textContent = index ? "" :
+        " (not available: no genome index for this species)";
+      if (!index && radio.checked) radios.find((r) => r.value === "library").checked = true;
+    }
+  }
+
+  function applySpecies(dbs, genome, index) {
+    applyProfiling(index);
     for (const radio of form.querySelectorAll("input[name=mirdb]")) {
       const note = radio.parentElement.querySelector(".mirdb-note");
       let ok = radio.value === "own" ? genome : dbs.includes(radio.value);
@@ -33,7 +46,7 @@
     chosen.textContent = li.dataset.label + " · " + li.dataset.detail;
     chosen.classList.remove("text-secondary");
     document.getElementById("summary-species").textContent = li.dataset.label;
-    applySpecies((li.dataset.dbs || "").split(",").filter(Boolean), Boolean(li.dataset.genome));
+    applySpecies((li.dataset.dbs || "").split(",").filter(Boolean), Boolean(li.dataset.genome), Boolean(li.dataset.genomeIndex));
     close();
   }
 
@@ -136,5 +149,5 @@
       search.focus();
     }
   });
-  if (chosen.dataset.set) applySpecies((chosen.dataset.dbs || "").split(",").filter(Boolean), Boolean(chosen.dataset.genome));
+  if (chosen.dataset.set) applySpecies((chosen.dataset.dbs || "").split(",").filter(Boolean), Boolean(chosen.dataset.genome), Boolean(chosen.dataset.genomeIndex));
 })();

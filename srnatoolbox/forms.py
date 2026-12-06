@@ -72,7 +72,14 @@ MIRNA_LABELS = dict(MIRNA_REFS)
 ADAPTER_RE = re.compile(r"^[ACGTN]{6,60}$")
 # parameters of earlier jobs that can be copied into a new form ("start from the settings of a job")
 COPYABLE = ["species", "mirdb", "protocol", "adapter", "random_5p", "random_3p", "umi", "umi_length", "min_len", "max_len",
-            "min_rc", "mm", "adapter_mm", "min_adapter_length", "low_complexity", "seed_expression"]
+            "min_rc", "mm", "adapter_mm", "min_adapter_length", "low_complexity", "seed_expression",
+            "profiling", "libs_assignment", "keep_genome_better"]
+PROFILING = [("genome", "Genome-aided (recommended)"), ("library", "Libraries only")]
+PROFILING_HELP = {"genome": "Reads are also mapped to the genome: gives the genome mapping rate, and library hits "
+                            "the genome explains better are not counted. About 1.5 times the run time.",
+                  "library": "Faster; no genome numbers."}
+LIBS_ASSIGNMENTS = [("best", "Best match across libraries"),
+                    ("sequential", "One library after the other (as the older sRNAbench)")]
 
 
 def _num(label, initial, min_value, max_value, required=True):
@@ -107,18 +114,28 @@ class SrnabenchForm(forms.Form):
     min_rc = _num("Min. read count", 1, 1, 1000)
     mm = forms.TypedChoiceField(label="Mismatches in mapping", choices=[(0, "0"), (1, "1"), (2, "2")], coerce=int,
                                 initial=1, widget=forms.Select(attrs={"class": "form-select"}))
+    profiling = forms.ChoiceField(label="Profiling", choices=PROFILING, initial="genome", required=False,
+                                  widget=forms.RadioSelect)
     # advanced
     adapter_mm = _num("Mismatches in the adapter", 1, 0, 3)
     min_adapter_length = _num("Min. adapter length found", 10, 4, 30)
     low_complexity = forms.BooleanField(label="Remove low-complexity reads", required=False, initial=True)
     seed_expression = forms.BooleanField(label="Also count expression per seed sequence", required=False)
+    libs_assignment = forms.ChoiceField(
+        label="Reads matching several transcript / genomic libraries", choices=LIBS_ASSIGNMENTS, initial="best",
+        required=False,
+        widget=forms.Select(attrs={"class": "form-select"}),
+        help_text="lncRNA, antisense, pseudogenes, mRNA, introns and other broad libraries; small RNA libraries "
+                  "always keep the database order.")
+    keep_genome_better = forms.BooleanField(
+        label="Keep library reads that the genome explains better (genome-aided only)", required=False)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         proto = self.initial.get("protocol")
         if proto in LEGACY_PROTOCOLS:
             self.initial["protocol"] = LEGACY_PROTOCOLS[proto]
-        for name in ("low_complexity", "seed_expression"):
+        for name in ("low_complexity", "seed_expression", "keep_genome_better"):
             self.fields[name].widget.attrs["class"] = "form-check-input"
 
     def clean_adapter(self):
@@ -147,6 +164,10 @@ class SrnabenchForm(forms.Form):
                 self.add_error("umi", "Give the number of random nt at the 5' and/or 3' end.")
             if data.get("umi") == "fa" and not data.get("umi_length"):
                 self.add_error("umi_length", "Give the UMI length.")
+        data["profiling"] = data.get("profiling") or "genome"
+        data["libs_assignment"] = data.get("libs_assignment") or "best"
+        if sp is not None and not sp.genome_index:
+            data["profiling"] = "library"  # no genome (index): sRNAbench would fall back anyway
         if data.get("max_len") and data.get("min_len") and data["max_len"] < data["min_len"]:
             self.add_error("max_len", "Must not be smaller than the minimum length.")
         return data

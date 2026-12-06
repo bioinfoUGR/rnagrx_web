@@ -18,6 +18,7 @@ SUMMARY = "summary.json"
 VALUES = {"RC": "read count", "RCadj": "adjusted read count", "RPM_lib_adj": "RPM (microRNA reads)",
           "RPM_total_adj": "RPM (reads in analysis)"}
 TOP_MIRNAS = 25
+GENOME_GAP = 20  # flag "few genome reads": this many percentage points below the job's median genome rate
 SAMPLE_TOP = 50
 CLASS_ORDER = ["microRNA", "tRNA", "rRNA", "snoRNA", "snRNA", "Y RNA", "other small ncRNA", "lncRNA",
                "mRNA, introns, other genomic", "other", "unassigned"]
@@ -137,7 +138,36 @@ def sample_stats(directory: Path, name: str, res: dict) -> dict:
         "trna_reads": trna_reads, "mirnas": detected,
         "classes": _classes(directory, res), "lengths": _lengths(directory, res),
         "preproc": [(label, _num(pre.get(key))) for key, label in PREPROC_STEPS if key in pre],
+        "genome": _genome(res),
     }
+
+
+def _genome(res: dict) -> dict | None:
+    """Genome mapping of genome-aided profiling, None in library mode (or older sRNAbench)."""
+    g = res.get("genome")
+    if not isinstance(g, dict) or g.get("reads_pct") is None:
+        return None
+    return {"pct": round(_num(g.get("reads_pct")), 2), "perfect_pct": round(_num(g.get("perfect_reads_pct")), 2),
+            "unassigned_pct": round(_num(g.get("unassigned_genome_pct")), 2),
+            "mapped_only": bool(g.get("input_mapped_reads_only"))}
+
+
+PROFILING_KEYS = ("profiling_mode", "profiling_mode_used", "libs_assignment", "genome_check")
+
+
+def _profiling(res: dict) -> dict:
+    p = res.get("parameters") or {}
+    return {k: p[k] for k in PROFILING_KEYS if k in p}
+
+
+def profiling_used(job) -> dict:
+    """What sRNAbench reported about profiling, from the first sample with results ({} for older versions)."""
+    directory = job.directory()
+    for s in job.inputs.get("samples", []):
+        res = results_json(directory, s["name"])
+        if res is not None:
+            return _profiling(res)
+    return {}
 
 
 def _failure(directory: Path, name: str) -> str:
@@ -156,12 +186,17 @@ def _flag(stats: list[dict]) -> None:
         return
     med_reads = statistics.median(s["reads"] for s in stats)
     med_mirna = statistics.median(s["mirna_pct"] for s in stats)
+    genome = [s["genome"]["pct"] for s in stats if s.get("genome") and not s["genome"]["mapped_only"]]
+    med_genome = statistics.median(genome) if len(genome) >= 3 else None
     for s in stats:
         notes = []
         if med_reads and s["reads"] < 0.2 * med_reads:
             notes.append("few reads")
         if med_mirna and s["mirna_pct"] < med_mirna / 3:
             notes.append("low microRNA share")
+        g = s.get("genome")
+        if med_genome is not None and g and not g["mapped_only"] and g["pct"] < med_genome - GENOME_GAP:
+            notes.append("few genome reads")
         s["flags"] = notes
 
 
@@ -170,12 +205,14 @@ def build_summary(job, directory: Path, log) -> list[dict]:
     columns = job.inputs.get("columns", [])
     group_col = columns[0] if columns else ""
     stats, failed, tables = [], [], {}
+    profiling: dict = {}
     for s in samples:
         res = results_json(directory, s["name"])
         if res is None:
             failed.append({"name": s["name"], "reason": _failure(directory, s["name"])})
             continue
         st = sample_stats(directory, s["name"], res)
+        profiling = profiling or _profiling(res)
         st["group"] = s.get("annotations", {}).get(group_col, "") if group_col else ""
         stats.append(st)
         table = mirna_table(directory, res)
@@ -200,10 +237,14 @@ def build_summary(job, directory: Path, log) -> list[dict]:
         m.to_csv(directory / fname, sep="\t", index_label="microRNA", float_format="%.4g")
         results.append({"name": fname, "label": f"microRNA expression, {label}: {m.shape[0]:,} microRNAs × "
                                                  f"{m.shape[1]:,} samples"})
+    any_genome = any(s.get("genome") for s in stats)
     table_rows = [{"sample": s["name"], **({group_col: s["group"]} if group_col else {}), "raw_reads": s["raw"],
                    "adapter_dimers": s["adapter_dimers"], "too_short": s["too_short"], "filtered": s["filtered"],
                    "reads_in_analysis": s["reads"], "unique_reads": s["unique"], "mirna_reads": s["mirna_reads"],
                    "mirna_percent": s["mirna_pct"], "mirnas_detected": s["mirnas"],
+                   **({"genome_percent": s["genome"]["pct"] if s.get("genome") else None,
+                       "unassigned_genomic_percent": s["genome"]["unassigned_pct"] if s.get("genome") else None}
+                      if any_genome else {}),
                    **{f"{c} (%)": s["classes"].get(c, 0.0) for c in CLASS_ORDER}} for s in stats]
     summary_df = pd.DataFrame(table_rows)
     summary_df.to_csv(directory / "sample_summary.tsv", sep="\t", index=False)
@@ -240,7 +281,8 @@ def build_summary(job, directory: Path, log) -> list[dict]:
         "totals": {"raw": total_raw, "reads": total_reads,
                    "reads_pct": round(100 * total_reads / total_raw, 1) if total_raw else 0,
                    "mirna_pct": round(statistics.mean(s["mirna_pct"] for s in stats), 1),
-                   "mirnas": all_mirnas, "protocols": sorted({s["protocol"] for s in stats if s["protocol"]})},
+                   "mirnas": all_mirnas, "protocols": sorted({s["protocol"] for s in stats if s["protocol"]}),
+                   "genome": any_genome, "profiling": profiling},
     }
     (directory / SUMMARY).write_text(json.dumps(summary))
     return results

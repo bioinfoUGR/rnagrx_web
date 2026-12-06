@@ -17,9 +17,10 @@ from jobs.views import job_view as generic_job_view
 from jobs.views import log_tail, remember_job, status_context
 
 from . import species as species_index
-from .forms import COPYABLE, KITS, MIRNA_LABELS, PROTOCOL_LABELS, SrnabenchForm, umi_text
+from .forms import (COPYABLE, KITS, LIBS_ASSIGNMENTS, MIRNA_LABELS, PROFILING_HELP, PROTOCOL_LABELS, SrnabenchForm,
+                    umi_text)
 from .runners import BENCH_DIR, input_file
-from .summary import load_summary, progress, sample_report
+from .summary import load_summary, profiling_used, progress, sample_report
 from .tools import TOOLS
 from .views_data import SESSION_DATASETS
 
@@ -98,7 +99,8 @@ def srnabench_view(request):
         "groups": sorted(groups.items()), "group_column": ds.columns[0] if ds.columns else "",
         "species": species_index.get(key), "previous": previous, "copied": form.initial.get("from_job"),
         "n_genome": n_genome, "n_mirna_only": n_mirna_only, "max_samples": settings.SRNABENCH_MAX_SAMPLES,
-        "max_age_days": settings.JOB_MAX_AGE_DAYS, "mirna_labels": MIRNA_LABELS, "kits": KITS})
+        "max_age_days": settings.JOB_MAX_AGE_DAYS, "mirna_labels": MIRNA_LABELS, "kits": KITS,
+        "profiling_help": PROFILING_HELP})
 
 
 def _create_job(form, ds: Dataset, samples) -> Job:
@@ -127,7 +129,25 @@ def species_search(request):
 # ---------------------------------------------------------------------------
 # job and sample pages
 
-def settings_rows(job: Job) -> list[tuple[str, str]]:
+def profiling_text(p: dict, used: dict | None) -> str:
+    """How the reads were assigned: settings of the job, corrected by what sRNAbench reports it did (`used`:
+    profiling_mode_used / libs_assignment / genome_check of a sample's results.json, None if not known)."""
+    used = used or {}
+    mode = used.get("profiling_mode_used") or p.get("profiling")
+    assignment = used.get("libs_assignment") or p.get("libs_assignment")
+    if not mode:
+        return "libraries only, one library after the other (older sRNAbench)"
+    text = "genome-aided" if mode == "genome" else "libraries only"
+    if mode == "library" and p.get("profiling", used.get("profiling_mode")) == "genome":
+        text += " (no genome index for this species)"
+    text += " · " + dict(LIBS_ASSIGNMENTS).get(assignment or "best", assignment).lower()
+    genome_check = used.get("genome_check", not p.get("keep_genome_better"))
+    if mode == "genome" and not genome_check:
+        text += " · library reads the genome explains better are kept"
+    return text
+
+
+def settings_rows(job: Job, used: dict | None = None) -> list[tuple[str, str]]:
     p = job.params
     ref = MIRNA_LABELS.get(p.get("mirdb"), p.get("mirdb"))
     if p.get("mirdb") == "own":
@@ -147,6 +167,7 @@ def settings_rows(job: Job) -> list[tuple[str, str]]:
             ("Protocol", protocol),
             ("Read length", f"{p.get('min_len')}–{p.get('max_len') or 'no limit'} nt"),
             ("Min. read count", p.get("min_rc")), ("Mismatches", p.get("mm")),
+            ("Profiling", profiling_text(p, used)),
             ("Adapter", f"{p.get('adapter_mm')} mismatches, at least {p.get('min_adapter_length')} nt"),
             ("Low-complexity filter", "on" if p.get("low_complexity", True) else "off"),
             ("Seed expression", "yes" if p.get("seed_expression") else "no")]
@@ -178,14 +199,18 @@ def job_view(request, slug):
         return generic_job_view(request, slug, app="srnatoolbox")
     remember_job(request, job)
     rerun_url = _rerun_url(job)
-    context = {**status_context(job), "settings_rows": settings_rows(job), "rerun_url": rerun_url,
+    summary = load_summary(job) if job.status == Job.DONE else None
+    used = (summary or {}).get("totals", {}).get("profiling") if summary else None
+    if summary is not None and used is None:  # summaries written before genome-aided profiling
+        used = profiling_used(job)
+    context = {**status_context(job), "settings_rows": settings_rows(job, used), "rerun_url": rerun_url,
                "hint": failure_hint(job, rerun_url),
                "dataset": Dataset.objects.filter(slug=job.inputs.get("dataset", "")).first(),
                "de_jobs": job.children.filter(tool="srnade").order_by("-id")}
     if job.is_active:
         context["progress"] = progress(job)
     if job.status == Job.DONE:
-        context["summary"] = load_summary(job)
+        context["summary"] = summary
     if request.htmx and not request.htmx.history_restore_request:
         response = render(request, "srnatoolbox/_srnabench_status.html", context)
     else:

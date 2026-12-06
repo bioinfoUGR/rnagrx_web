@@ -95,6 +95,10 @@ def srnabench_command(job, directory: Path, log, env) -> list:
         cmd.append("--no_filter_low_complexity")
     if p.get("seed_expression"):
         cmd.append("--calc_seed_expression")
+    # always explicit: the CLI defaults changed (genome-aided, best match) and may change again
+    cmd += ["--profiling_mode", p.get("profiling", "genome"), "--libs_assignment", p.get("libs_assignment", "best")]
+    if p.get("keep_genome_better") and p.get("profiling", "genome") == "genome":
+        cmd.append("--no_genome_check")
     return cmd
 
 

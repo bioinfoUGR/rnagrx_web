@@ -37,6 +37,15 @@
         <table class="table table-sm results-table mb-0">
           {% for label, n in report.stats.preproc %}<tr{% if forloop.last %} class="fw-semibold"{% endif %}><td>{{ label }}</td><td class="num">{{ n|floatformat:"0g" }}</td></tr>{% endfor %}
         </table>
+        {% with g=report.stats.genome %}{% if g %}
+        <p class="mt-3 mb-1" id="genome-line"><strong>{{ g.pct|floatformat:1 }} %</strong> of the reads in analysis map to the genome
+          ({{ g.perfect_pct|floatformat:1 }} % without mismatches); <strong>{{ g.unassigned_pct|floatformat:1 }} %</strong>
+          of the unassigned reads are genomic.</p>
+        <p class="small text-secondary mb-0">Few genomic unassigned reads point to contamination or leftover adapters; many
+          to regions without annotation, for example piRNA clusters.</p>
+        {% if g.mapped_only %}<p class="small text-warning-emphasis mb-0 mt-1">The input held only mapped reads, so the
+          genome rate is not informative.</p>{% endif %}
+        {% endif %}{% endwith %}
       </div></section></div>
       <div class="col-lg-6"><section class="card h-100"><div class="card-body">
         <h2 class="h5 mb-1">RNA classes</h2><p class="small text-secondary">Percent of reads in analysis, both strands.</p>

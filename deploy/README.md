@@ -106,6 +106,25 @@ RequestHeader set X-Forwarded-Proto "https" env=HTTPS
 
 Static files are served by WhiteNoise from gunicorn; no Apache alias is needed.
 
+## sRNAtoolbox database download (`toolbox/populate/`, app `populate`)
+
+`srnatoolbox populate --download` (package srnatoolbox_py) fetches the pre-built database from
+`<POPULATE_SERVER_URL>/species/…` and `/file/<tag>`. The package has
+`POPULATE_SERVER_URL = "https://alu.ugr.es/dev/toolbox/populate"` built in, so every installed copy
+depends on this address. **Required on every server that runs the site, prod included:**
+
+- `SRNATOOLBOX_DB` in `.env` pointing to the database folder, with `species_manifest.json` in it. Only
+  files listed in the manifest are served; a regenerated manifest is picked up within a minute.
+- When the site moves to `/` on prod, keep the old address working for installed copies, and change
+  `POPULATE_SERVER_URL` in srnatoolbox_py (GitHub) to the new one at the same time:
+
+  ```apache
+  # prod: old address built into srnatoolbox_py (urllib follows the redirect)
+  RedirectMatch 301 ^/dev/toolbox/populate/(.*)$ /toolbox/populate/$1
+  ```
+
+- Check after a deployment: `curl https://alu.ugr.es/dev/toolbox/populate/manifest/info/` returns JSON.
+
 ## Nightly jobs (crontab of michael)
 
 ```

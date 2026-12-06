@@ -281,6 +281,20 @@ class SrnabenchJobTests(TestCase):
         self.assertContains(r, "Please choose a species")
         self.assertFalse(Job.objects.exists())
 
+    def test_no_protocol_hint(self):
+        self.post()
+        job = Job.objects.get()
+        self.assertNotContains(self.client.get(job.get_absolute_url()), "failure-hint")
+        job.status, job.message = Job.FAILED, "RuntimeError: The protocol could not be established! If the reads ..."
+        job.save()
+        r = self.client.get(job.get_absolute_url())
+        self.assertContains(r, 'id="failure-hint"')
+        url = r.content.decode().split('id="failure-hint"')[1].split('href="')[1].split('"')[0].replace("&amp;", "&")
+        self.assertIn("protocol=trimmed", url)
+        r = self.client.get(url)
+        self.assertContains(r, 'value="trimmed" selected')
+        self.assertContains(self.client.get(url.replace("protocol=trimmed", "protocol=nope")), 'value="guess" selected')
+
     def test_sample_files_gone(self):
         DataFile.objects.get(name="CTL_1.fastq").path().unlink()
         self.post()

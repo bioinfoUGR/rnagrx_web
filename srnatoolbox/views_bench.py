@@ -40,7 +40,23 @@ def _copied_settings(request) -> dict:
         return {}
     initial = {k: v for k, v in job.params.items() if k in COPYABLE and v is not None}
     initial["from_job"] = job.slug
+    if request.GET.get("protocol") in PROTOCOL_LABELS:  # e.g. the "already adapter-trimmed" link of a failed job
+        initial["protocol"] = request.GET["protocol"]
     return initial
+
+
+NO_PROTOCOL = "could not be established"
+
+
+def failure_hint(job: Job, rerun_url: str) -> dict | None:
+    """Advice for failures the user can fix with other settings."""
+    if job.status != Job.FAILED or NO_PROTOCOL not in (job.message or ""):
+        return None
+    return {"text": "sRNAbench found no known library protocol (adapter) in the reads. If the reads are already "
+                    "adapter-trimmed, for example exported from another pipeline or containing only some RNA "
+                    "classes, run the job again with “Reads are already adapter-trimmed”. Otherwise choose your "
+                    "kit, or give the adapter sequence under “Other”.",
+            "url": rerun_url + "&protocol=trimmed" if rerun_url else ""}
 
 
 @require_http_methods(["GET", "POST"])
@@ -161,7 +177,9 @@ def job_view(request, slug):
     if job.tool != "srnabench":
         return generic_job_view(request, slug, app="srnatoolbox")
     remember_job(request, job)
-    context = {**status_context(job), "settings_rows": settings_rows(job), "rerun_url": _rerun_url(job),
+    rerun_url = _rerun_url(job)
+    context = {**status_context(job), "settings_rows": settings_rows(job), "rerun_url": rerun_url,
+               "hint": failure_hint(job, rerun_url),
                "dataset": Dataset.objects.filter(slug=job.inputs.get("dataset", "")).first(),
                "de_jobs": job.children.filter(tool="srnade").order_by("-id")}
     if job.is_active:

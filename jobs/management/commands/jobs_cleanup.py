@@ -1,11 +1,12 @@
 import shutil
+from pathlib import Path
 from datetime import timedelta
 
 from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from jobs.datasets import active_jobs, delete_dataset
+from jobs.datasets import LOCK_DIR, active_jobs, delete_dataset, transfer_running
 from jobs.models import DataFile, Dataset, Job, Upload
 
 STUCK_AFTER_DAYS = 2
@@ -45,6 +46,8 @@ class Command(BaseCommand):
         n_transfers = 0
         for df in DataFile.objects.filter(status__in=[DataFile.TRANSFERRING, DataFile.UNPACKING],
                                           updated_at__lt=now - timedelta(days=1)):
+            if transfer_running(df):  # a long download that is still going
+                continue
             shutil.rmtree(df.incoming(), ignore_errors=True)
             df.status = DataFile.FAILED
             df.message = "The transfer was interrupted. Please add the file again."
@@ -59,6 +62,12 @@ class Command(BaseCommand):
             if not active_jobs(ds).exists():
                 delete_dataset(ds)
                 n += 1
+        # lock files of transfers that ended (they are left in place, see datasets.transfer_lock)
+        active = set(DataFile.objects.filter(status__in=[DataFile.TRANSFERRING, DataFile.UNPACKING])
+                     .values_list("pk", flat=True))
+        for lock in (Path(settings.DATASET_DIR) / LOCK_DIR).glob("*.lock"):
+            if lock.stem.isdigit() and int(lock.stem) not in active:
+                lock.unlink(missing_ok=True)
         return n, n_transfers
 
     def clean_uploads(self, now) -> int:

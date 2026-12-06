@@ -13,6 +13,8 @@ and sizes are counted while copying (the sizes in an archive's index can lie).
 """
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import logging
 import os
 import re
@@ -258,11 +260,73 @@ def _fail(df: DataFile, message: str) -> None:
     df.save(update_fields=["status", "message", "updated_at"])
 
 
+_held: set[int] = set()  # DataFile ids whose transfer lock this process holds
+LOCK_DIR = ".locks"
+
+
+def _lock_path(df: DataFile) -> Path:
+    path = Path(settings.DATASET_DIR) / LOCK_DIR / f"{df.pk}.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def transfer_running(df: DataFile) -> bool:
+    """A worker is downloading or unpacking this file right now (it holds the transfer lock)."""
+    if df.pk in _held:
+        return True
+    with open(_lock_path(df), "a") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        fcntl.flock(fh, fcntl.LOCK_UN)
+        return False
+
+
+@contextlib.contextmanager
+def transfer_lock(df: DataFile):
+    """Yield True if this process may work on df's transfer, False if another worker already does.
+
+    Celery hands a task out again when it is not acknowledged within the broker's visibility timeout (one hour
+    with Redis), and transfer tasks are acknowledged at the end (acks_late), so a long download or unpacking gets
+    a second worker; without this lock the second one deleted the files of the first. The lock is an flock on
+    DATASET_DIR/.locks/<id>: released by the kernel if the worker dies, so a later delivery can resume.
+    """
+    if df.pk in _held:  # e.g. a download that goes on to unpack its archive
+        yield True
+        return
+    with open(_lock_path(df), "a") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            log.info("dataset %s: file %s is being transferred by another worker", df.dataset.slug, df.pk)
+            yield False
+            return
+        _held.add(df.pk)
+        try:
+            yield True
+        finally:
+            _held.discard(df.pk)
+            fcntl.flock(fh, fcntl.LOCK_UN)  # the empty file stays (removing it would race with a new delivery)
+
+
+def _still(df: DataFile, status: str) -> bool:
+    """The file was not failed, removed or its dataset deleted meanwhile (e.g. by the user)."""
+    fresh = DataFile.objects.select_related("dataset").filter(pk=df.pk).first()
+    return fresh is not None and fresh.status == status and not fresh.dataset.deleted_at
+
+
 def run_fetch_link(file_id: int) -> None:
-    from .fetch import BadURL, fetch
     df = DataFile.objects.select_related("dataset").filter(pk=file_id, status=DataFile.TRANSFERRING).first()
     if df is None or df.dataset.deleted_at:
         return
+    with transfer_lock(df) as mine:
+        if mine and _still(df, DataFile.TRANSFERRING):
+            _fetch_link(df)
+
+
+def _fetch_link(df: DataFile) -> None:
+    from .fetch import BadURL, fetch
     ds = df.dataset
     incoming = df.incoming()
     shutil.rmtree(incoming, ignore_errors=True)  # a restarted task starts again
@@ -273,6 +337,9 @@ def run_fetch_link(file_id: int) -> None:
             raise DatasetError(f"The dataset has reached {settings.DATASET_MAX_GB} GB, the limit per dataset.")
         check_disk(0)
         path = fetch(df.origin, incoming, max_bytes, lambda text: log.info("dataset %s: %s", ds.slug, text))
+        if not _still(df, DataFile.TRANSFERRING):
+            shutil.rmtree(incoming, ignore_errors=True)
+            return
         df.name = path.name[:255]
         df.size = path.stat().st_size
         if is_archive(path):
@@ -375,6 +442,12 @@ def run_unpack(file_id: int) -> None:
     df = DataFile.objects.select_related("dataset").filter(pk=file_id, status=DataFile.UNPACKING).first()
     if df is None or df.dataset.deleted_at:
         return
+    with transfer_lock(df) as mine:
+        if mine and _still(df, DataFile.UNPACKING):
+            _unpack(df)
+
+
+def _unpack(df: DataFile) -> None:
     ds = df.dataset
     incoming = df.incoming()
     archives = [p for p in incoming.iterdir() if p.is_file()] if incoming.is_dir() else []

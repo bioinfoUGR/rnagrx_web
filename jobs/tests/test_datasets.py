@@ -219,6 +219,57 @@ class LinkTests(Base):
                          ["A.fq", "B.fq"])
         self.assertEqual(DataFile.objects.get(is_archive=True).status, "unpacked")
 
+    def test_second_delivery_leaves_the_download_alone(self):
+        """Celery redelivers unacknowledged tasks after an hour: the copy must not touch a running download."""
+        import fcntl
+        from jobs.datasets import run_fetch_link, run_unpack
+        df = DataFile.objects.create(dataset=self.ds, source=DataFile.LINK, origin="https://e.org/big.zip",
+                                     name="big.zip", status=DataFile.TRANSFERRING)
+        df.incoming().mkdir(parents=True)
+        partial = df.incoming() / "big.zip"
+        partial.write_bytes(b"PK\x03\x04 first part")
+        (Path(settings.DATASET_DIR) / ".locks").mkdir(exist_ok=True)
+        with open(Path(settings.DATASET_DIR) / ".locks" / f"{df.pk}.lock", "a") as fh:  # the first worker holds it
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            # the nightly cleanup leaves a long download alone while its worker holds the lock
+            DataFile.objects.filter(pk=df.pk).update(updated_at=timezone.now() - timedelta(days=2))
+            call_command("jobs_cleanup", stdout=io.StringIO())
+            df.refresh_from_db()
+            self.assertEqual(df.status, DataFile.TRANSFERRING)
+            with self.fake_fetch(FASTQ, "S1.fq") as fetch:
+                run_fetch_link(df.pk)
+                fetch.assert_not_called()
+            self.assertTrue(partial.is_file())
+            df.status = DataFile.UNPACKING
+            df.save()
+            run_unpack(df.pk)
+            df.refresh_from_db()
+            self.assertEqual(df.status, DataFile.UNPACKING)
+            self.assertTrue(partial.is_file())
+        # the first worker died: a later delivery starts again
+        df.status = DataFile.TRANSFERRING
+        df.save()
+        with self.fake_fetch(FASTQ, "S1.fq"):
+            run_fetch_link(df.pk)
+        df.refresh_from_db()
+        self.assertEqual((df.status, df.name), (DataFile.READY, "S1.fq"))
+
+    def test_download_of_a_file_failed_meanwhile(self):
+        from jobs.datasets import run_fetch_link
+        df = DataFile.objects.create(dataset=self.ds, source=DataFile.LINK, origin="https://e.org/x.fq",
+                                     name="x.fq", status=DataFile.TRANSFERRING)
+
+        def fetch(url, dest_dir, max_bytes, log, name_=None):
+            DataFile.objects.filter(pk=df.pk).update(status=DataFile.FAILED, message="removed")
+            (Path(dest_dir) / "x.fq").write_bytes(FASTQ)
+            return Path(dest_dir) / "x.fq"
+        with mock.patch("jobs.fetch.fetch", side_effect=fetch):
+            run_fetch_link(df.pk)
+        df.refresh_from_db()
+        self.assertEqual((df.status, df.message), (DataFile.FAILED, "removed"))
+        self.assertFalse(df.incoming().exists())
+        self.assertFalse(Sample.objects.exists())
+
     def test_failures(self):
         files, errors = add_links(self.ds, "file:///etc/passwd\njavascript:alert(1)")
         self.assertEqual(len(files), 0)

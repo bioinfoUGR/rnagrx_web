@@ -3,12 +3,15 @@
 The manifest lists the miRNA reference files and, per genome assembly, the files that
 `srnatoolbox populate --download` may fetch. Only files listed there are served.
 
-Layout (written by the database build, not by this site):
-    {"version": ..., "generated": ...,
-     "mirna": {"files": [{"tag", "size", "category"}, ...], "total_size": ...},
-     "species": {"<assembly>": {"taxon_id", "organism_name", "common_name", "files": [...],
-                                "total_size", ...}, ...}}
-A tag is the file's path relative to SRNATOOLBOX_DB.
+Layout (written by `sRNAhelper manifest -db <SRNATOOLBOX_DB>` of srnatoolbox_py, not by this site):
+    {"version": "3.0", "db_version": ..., "generated": ...,
+     "mirna":  {"files": [{"tag", "size", "category", "sha256", "mtime"}, ...], "total_size": ...},
+     "common": {"files": [...], "total_size": ...},          # species-independent files (since 3.0)
+     "species": {"<assembly or COLL_* collection>": {"taxon_id", "organism_name", "common_name",
+                                                       "files": [...], "total_size", "meta", ...}, ...}}
+A tag is the file's path relative to SRNATOOLBOX_DB. Version 2.0 (no `common`, `tax_id` as an
+int) is read as well. Collections have negative pseudo taxon ids ("-871"); taxon ids are
+compared as strings.
 
 The parsed manifest is cached per process and re-read when the file changes (checked at most
 every CHECK_SECONDS), so a regenerated manifest is served without a restart.
@@ -47,6 +50,10 @@ class Manifest:
     def mirna(self) -> dict:
         return self.data.get("mirna", {})
 
+    @property
+    def common(self) -> dict:
+        return self.data.get("common", {})
+
     def path_of(self, tag: str) -> Path | None:
         """Absolute path of a listed file, or None if the tag is not in the manifest."""
         if tag not in self.sizes:
@@ -68,7 +75,7 @@ def _safe_tag(tag) -> bool:
 
 def parse(root: Path, data: dict) -> Manifest:
     sizes, by_taxon = {}, {}
-    entries = [data.get("mirna", {})] + list(data.get("species", {}).values())
+    entries = [data.get("mirna", {}), data.get("common", {})] + list(data.get("species", {}).values())
     for entry in entries:
         for f in entry.get("files", []):
             tag = f.get("tag")

@@ -10,17 +10,23 @@ from django.urls import reverse
 from populate import manifest as manifest_mod
 
 MANIFEST = {
-    "version": "2.0",
+    "version": "3.0",
+    "db_version": "2026-12-06",
     "generated": "2026-03-03T17:35:36+00:00",
     "mirna": {"files": [{"tag": "mirna/mgdb3.tsv", "size": 5, "category": "reference"}], "total_size": 5},
+    "common": {"files": [{"tag": "models/v1/model.json", "size": 2, "category": "common"}], "total_size": 2},
     "species": {
         "GCF_000001405.40": {
             "taxon_id": "9606", "organism_name": "Homo sapiens", "common_name": "human", "total_size": 7,
             "files": [{"tag": "sequences/GCF_000001405.40/hsa.fa", "size": 7, "category": "genome"},
                       {"tag": "../outside.txt", "size": 1, "category": "genome"}],
         },
-        "GCF_000001635.27": {
+        "GCF_000001635.27": {  # 2.0 style: int tax_id
             "tax_id": 10090, "organism_name": "Mus musculus", "common_name": "mouse", "total_size": 0, "files": [],
+        },
+        "COLL_VIRUS_HUMAN": {
+            "taxon_id": "-871", "organism_name": "Human viruses", "common_name": "", "total_size": 0, "files": [],
+            "meta": {"kind": "collection"},
         },
     },
 }
@@ -35,7 +41,10 @@ class PopulateTests(SimpleTestCase):
         (self.db / "sequences" / "GCF_000001405.40").mkdir(parents=True)
         (self.db / "mirna" / "mgdb3.tsv").write_text("mirna")
         (self.db / "sequences" / "GCF_000001405.40" / "hsa.fa").write_text(">x\nACG\n")
+        (self.db / "models" / "v1").mkdir(parents=True)
+        (self.db / "models" / "v1" / "model.json").write_text("{}")
         (self.db / "unlisted.txt").write_text("secret")
+        (self.db / "big.bin").write_bytes(bytes(range(100)))
         (self.tmp / "outside.txt").write_text("x")
         self.write_manifest(MANIFEST)
         override = override_settings(SRNATOOLBOX_DB=str(self.db))
@@ -63,6 +72,25 @@ class PopulateTests(SimpleTestCase):
         data = self.get_json("/toolbox/populate/species/?assembly=GCF_000001405.40")
         self.assertEqual(list(data["species"]), ["GCF_000001405.40"])
         self.assertEqual(data["mirna"], MANIFEST["mirna"])
+        self.assertEqual(data["common"], MANIFEST["common"])
+
+    def test_collection_by_key_and_negative_taxon(self):
+        data = self.get_json("/toolbox/populate/species/?assembly=COLL_VIRUS_HUMAN")
+        self.assertEqual(data["species"]["COLL_VIRUS_HUMAN"]["meta"], {"kind": "collection"})
+        self.assertEqual(list(self.get_json("/toolbox/populate/species/?taxon=-871")["species"]), ["COLL_VIRUS_HUMAN"])
+
+    def test_common(self):
+        data = self.get_json("/toolbox/populate/common/")
+        self.assertEqual(data, {"db_version": "2026-12-06", "mirna": MANIFEST["mirna"], "common": MANIFEST["common"]})
+        response = self.client.get("/toolbox/populate/file/models/v1/model.json")
+        self.assertEqual(response.status_code, 200)
+        response.close()
+
+    def test_manifest_2_0_without_common(self):
+        old = {k: v for k, v in MANIFEST.items() if k not in ("common", "db_version")} | {"version": "2.0"}
+        self.write_manifest(old)
+        self.assertEqual(self.get_json("/toolbox/populate/species/?taxon=9606")["common"], {})
+        self.assertEqual(self.get_json("/toolbox/populate/common/")["common"], {})
 
     def test_species_by_taxon_accepts_both_keys(self):
         self.assertIn("GCF_000001405.40", self.get_json("/toolbox/populate/species/?taxon=9606")["species"])
@@ -75,14 +103,15 @@ class PopulateTests(SimpleTestCase):
 
     def test_species_list(self):
         data = self.get_json("/toolbox/populate/species/list/")
-        self.assertEqual(data["count"], 2)
+        self.assertEqual(data["count"], 3)
         self.assertIn({"assembly": "GCF_000001635.27", "taxon_id": "10090", "organism_name": "Mus musculus",
                        "common_name": "mouse", "total_size": 0}, data["species"])
 
     def test_manifest_info(self):
         data = self.get_json("/toolbox/populate/manifest/info/")
-        self.assertEqual(data, {"version": "2.0", "generated": "2026-03-03T17:35:36+00:00", "species_count": 2,
-                                "mirna_file_count": 1, "mirna_total_size": 5})
+        self.assertEqual(data, {"version": "3.0", "db_version": "2026-12-06", "generated": "2026-03-03T17:35:36+00:00",
+                                "species_count": 3, "mirna_file_count": 1, "mirna_total_size": 5,
+                                "common_file_count": 1, "common_total_size": 2})
 
     def test_old_reload_endpoint_is_gone(self):
         self.assertEqual(self.client.get("/toolbox/populate/manifest/reload/").status_code, 404)
@@ -95,7 +124,37 @@ class PopulateTests(SimpleTestCase):
         self.assertEqual(response["Content-Length"], "7")
         self.assertIn('attachment; filename="hsa.fa"', response["Content-Disposition"])
         self.assertNotIn("Content-Encoding", response)
+        self.assertEqual(response["Accept-Ranges"], "bytes")
         response.close()
+
+    def ranged(self, header):
+        manifest = {**MANIFEST, "common": {"files": [{"tag": "big.bin", "size": 100}], "total_size": 100}}
+        self.write_manifest(manifest)
+        manifest_mod.reset_cache()
+        return self.client.get("/toolbox/populate/file/big.bin", headers={"Range": header})
+
+    def test_range_requests(self):
+        cases = {"bytes=10-19": (10, 19), "bytes=90-": (90, 99), "bytes=-5": (95, 99), "bytes=95-500": (95, 99)}
+        for header, (start, end) in cases.items():
+            with self.subTest(header=header):
+                response = self.ranged(header)
+                self.assertEqual(response.status_code, 206)
+                self.assertEqual(response["Content-Range"], f"bytes {start}-{end}/100")
+                self.assertEqual(response["Content-Length"], str(end - start + 1))
+                self.assertEqual(b"".join(response.streaming_content), bytes(range(start, end + 1)))
+
+    def test_range_unsatisfiable_or_ignored(self):
+        for header in ["bytes=100-", "bytes=20-10", "bytes=-0"]:
+            with self.subTest(header=header):
+                response = self.ranged(header)
+                self.assertEqual(response.status_code, 416)
+                self.assertEqual(response["Content-Range"], "bytes */100")
+        for header in ["bytes=0-1,5-6", "items=0-5", "bytes=-"]:  # unsupported: whole file
+            with self.subTest(header=header):
+                response = self.ranged(header)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(b"".join(response.streaming_content), bytes(range(100)))
+                response.close()
 
     def test_download_percent_encoded_tag(self):
         response = self.client.get("/toolbox/populate/file/mirna%2Fmgdb3.tsv")
@@ -135,11 +194,11 @@ class PopulateTests(SimpleTestCase):
             self.get_json("/toolbox/populate/manifest/info/", 503)
 
     def test_changed_manifest_is_reloaded(self):
-        self.assertEqual(self.get_json("/toolbox/populate/manifest/info/")["version"], "2.0")
-        self.write_manifest({**MANIFEST, "version": "2.1"})
+        self.assertEqual(self.get_json("/toolbox/populate/manifest/info/")["version"], "3.0")
+        self.write_manifest({**MANIFEST, "version": "3.1"})
         os.utime(self.db / manifest_mod.MANIFEST_NAME, ns=(1, 1))  # a different mtime for sure
         # Within CHECK_SECONDS the cached copy is served ...
-        self.assertEqual(self.get_json("/toolbox/populate/manifest/info/")["version"], "2.0")
+        self.assertEqual(self.get_json("/toolbox/populate/manifest/info/")["version"], "3.0")
         # ... afterwards the change is picked up.
         manifest_mod._state["checked"] -= manifest_mod.CHECK_SECONDS + 1
-        self.assertEqual(self.get_json("/toolbox/populate/manifest/info/")["version"], "2.1")
+        self.assertEqual(self.get_json("/toolbox/populate/manifest/info/")["version"], "3.1")

@@ -56,7 +56,7 @@ def _remove_files(u: Upload) -> None:
     shutil.rmtree(u.directory(), ignore_errors=True)
 
 
-READS_HELP = ("please upload FASTQ, FASTA or read/count files (.fastq, .fq, .fa, .fasta, .txt, .tsv, .csv), "
+READS_HELP = ("please upload FASTQ, FASTA, SAM/BAM or read/count files (.fastq, .fq, .fa, .fasta, .sam, .bam, .txt, .tsv, .csv), "
               "optionally compressed with gzip (.gz) or bzip2 (.bz2)")
 
 

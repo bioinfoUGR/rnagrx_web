@@ -6,7 +6,7 @@ from .forms import SrnabenchForm, SrnadeForm
 register(
     Tool(app="srnatoolbox", key="srnabench", label="sRNAbench", title="sRNAbench: small RNA profiling",
          description="Expression profiling of microRNAs, tRNAs and other small RNAs "
-                     "from small RNA sequencing data (FASTQ, FASTA or read/count files).",
+                     "from small RNA sequencing data (FASTQ, FASTA, SAM/BAM or read/count files).",
          runner="srnatoolbox.runners.run_srnabench", queue="rnagrx_heavy", form_class=SrnabenchForm),
     Tool(app="srnatoolbox", key="srnade", label="sRNAde", title="sRNAde: differential expression",
          description="Differential expression of microRNAs and other small RNAs between groups of samples, "

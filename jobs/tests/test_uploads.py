@@ -15,6 +15,9 @@ from jobs.readfiles import NotReads, allowed_name, sniff
 from jobs.uploads import attach_upload, claim_uploads, safe_name
 
 FASTQ = b"@r1\nTGAGGTAGTAGGTTGTATAGTT\n+\nIIIIIIIIIIIIIIIIIIIIII\n@r2\nTAGCTTATCAGACTGATGTTGA\n+\nIIIIIIIIIIIIIIIIIIIIII\n"
+SAM_READS = (b"r1#10\t0\tchr1\t100\t255\t22M\t*\t0\t0\tTGAGGTAGTAGGTTGTATAGTT\t*\n"
+             b"r2#3\t4\t*\t0\t0\t*\t*\t0\t0\tTAGCTTATCAGACTGATGTTGA\t*\n")
+SAM = b"@HD\tVN:1.6\tSO:unsorted\n@SQ\tSN:chr1\tLN:248956422\n@PG\tID:bowtie\tPN:bowtie\n" + SAM_READS
 
 
 class ReadFileTests(SimpleTestCase):
@@ -30,18 +33,29 @@ class ReadFileTests(SimpleTestCase):
         self.assertEqual(sniff(self.write(bz2.compress(FASTQ))), "fastq.bz2")
         self.assertEqual(sniff(self.write(b">1#10\nTGAGGTAGTAGG\n>2#3\nACGT\n")), "fasta")
         self.assertEqual(sniff(self.write(b"TGAGGTAGTAGG\t10\nACGT\t3\n")), "counts")
+        self.assertEqual(sniff(self.write(b"sequence\tcount\nTGAGGTAGTAGG\t10\nACGT\t3\n")), "counts")  # header line
+        self.assertEqual(sniff(self.write(SAM)), "sam")
+        self.assertEqual(sniff(self.write(gzip.compress(SAM))), "sam.gz")
+        # a long @SQ header before the first read
+        long_header = b"@HD\tVN:1.6\n" + b"".join(b"@SQ\tSN:c%d\tLN:1000\n" % i for i in range(5000)) + SAM_READS
+        self.assertEqual(sniff(self.write(long_header)), "sam")
+        self.assertEqual(sniff(self.write(gzip.compress(b"BAM\x01" + b"\x00" * 60))), "bam")
 
     def test_rejected(self):
         for content, msg in [(b"", "empty"), (b"<!DOCTYPE html><html>", "web page"), (b"\x00\xff\xfe", "not a text"),
                              (b"@r1\nACGT\n+\nII\n", "malformed"), (b">a\nhello world\n", "not a nucleotide"),
-                             (b"col1\tcol2\n", "not FASTQ")]:
+                             (b"col1\tcol2\n", "not FASTQ"), (SAM_READS, "without header lines"),
+                             (b"@HD\tVN:1.6\n", "no reads"), (b"@HD\tVN:1.6\nhello\tworld\n", "not an alignment line"),
+                             (b"CRAM\x03\x00", "CRAM"), (gzip.compress(b"\xff\xfe binary"), "not a text")]:
             with self.assertRaisesMessage(NotReads, msg):
                 sniff(self.write(content))
 
     def test_names(self):
         self.assertTrue(allowed_name("S1_R1.fastq.gz"))
         self.assertTrue(allowed_name("reads.FA.bz2"))
-        self.assertFalse(allowed_name("reads.bam"))
+        self.assertTrue(allowed_name("reads.bam"))
+        self.assertTrue(allowed_name("reads.sam.gz"))
+        self.assertFalse(allowed_name("reads.cram"))
         self.assertEqual(safe_name("../../etc/pass wd.fq.gz"), "pass_wd.fq.gz")
         self.assertEqual(safe_name("C:\\data\\.hidden.fa"), "hidden.fa")
 
@@ -96,7 +110,7 @@ class UploadTests(TestCase):
         self.assertFalse(Upload.objects.get(token=token).directory().exists())
 
     def test_limits(self):
-        self.assertIn("FASTQ, FASTA", self.start("x.bam").json()["error"])
+        self.assertIn("FASTQ, FASTA", self.start("x.cram").json()["error"])
         self.assertIn("empty", self.start(size=0).json()["error"])
         with self.settings(UPLOAD_MAX_GB=1):
             self.assertIn("larger than 1 GB", self.start(size=2 * 1024 ** 3).json()["error"])

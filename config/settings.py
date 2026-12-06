@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "jobs",
     "misra",
     "srnatoolbox",
+    "populate",
 ]
 
 MIDDLEWARE = [

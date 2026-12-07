@@ -47,7 +47,7 @@ git pull
 ../venv/bin/python manage.py migrate
 ../venv/bin/python manage.py collectstatic --noinput
 ../venv/bin/python manage.py misra_build_index      # after misradb2 changed (also nightly, see below)
-sudo supervisorctl restart rnagrx_web              # reload the code
+sudo supervisorctl restart rnagrx_web              # reload the code (see 'When to restart what')
 ```
 
 A new index build is picked up by the running workers within 30 s; no restart is needed.
@@ -55,7 +55,7 @@ A new index build is picked up by the running workers within 30 s; no restart is
 ## Tests
 
 ```bash
-../venv/bin/python manage.py test --settings=config.settings_test jobs misra srnatoolbox
+../venv/bin/python manage.py test --settings=config.settings_test jobs misra srnatoolbox core populate
 ```
 
 ## gunicorn and Celery under supervisor (root)
@@ -69,7 +69,46 @@ sudo supervisorctl reread && sudo supervisorctl update
 sudo supervisorctl status rnagrx_web rnagrx_celery rnagrx_celery_transfer
 ```
 
-After a code update: `sudo supervisorctl restart rnagrx_web rnagrx_celery rnagrx_celery_transfer`.
+### The services
+
+| supervisor program | what | queues / size | started from |
+|---|---|---|---|
+| `rnagrx_web` | gunicorn: all pages, the miSRA API, file downloads (job results, `toolbox/populate/`) | 3 workers x 4 threads (`GUNICORN_WORKERS`), 127.0.0.1:8100 | `deploy/gunicorn/gunicorn.conf.py` |
+| `rnagrx_celery` | tool jobs of both services: miSRA download / matrix / sRNAbench, sRNAtoolbox sRNAbench / sRNAde (`jobs.tasks.run_job`) | queues `rnagrx_quick`, `rnagrx_heavy`; 2 jobs at a time | `rnagrx_celery.conf` |
+| `rnagrx_celery_transfer` | dataset transfers: downloads from user links, unpacking archives (`jobs/datasets.py`) | queue `rnagrx_transfer`; 4 at a time | `rnagrx_celery_transfer.conf` |
+
+Broker: Redis (`REDIS_URL`). Nightly cron jobs (below) need no service. On dev, the old site's workers
+`celery_high` and `celery_low` (`/etc/supervisor/conf.d/mirgrx_celery.conf`, `/srv/rnagrx_dev`) still run;
+they are idle and not part of this site.
+
+### When to restart what
+
+**A restart of a Celery worker kills everything it is running** (supervisor stops the whole process group,
+sRNAbench included); a job can take hours. So restart only what the change needs, and check first:
+
+```bash
+cd /var/www/rnagrx/app && ../venv/bin/python manage.py jobs_status   # "idle, safe to restart" per worker
+```
+
+| what changed | restart |
+|---|---|
+| templates, static files, views, forms, URLs, the API, `populate`, settings or `.env` used by the pages | `rnagrx_web` only (a few seconds; downloads in progress break off, `srnatoolbox populate --download` just resumes) |
+| code that runs inside a job: `jobs/tasks.py`, `jobs/running.py`, `jobs/commands.py`, `*/runners.py` and what they import, tool settings in `.env` (`SRNATOOLBOX_*`, limits, paths) | `rnagrx_celery`, **when `jobs_status` shows it idle**; usually `rnagrx_web` too |
+| `jobs/datasets.py`, `jobs/fetch.py`, `jobs/readfiles.py` (transfers) | `rnagrx_celery_transfer`, when idle; usually `rnagrx_web` too |
+| models + migration | `migrate`, then all three (workers when idle) |
+| srnatoolbox_py updated in the conda env | no worker restart (each job starts the command anew; running jobs keep the old version). If its protocols changed: `manage.py srnatoolbox_protocols`, commit `srnatoolbox/protocols.json`, restart `rnagrx_web` |
+| new misradb2 build / `misra_build_index` | nothing (picked up within 30 s) |
+
+If a worker must be restarted while busy, the jobs it was running are marked failed with "The job was
+interrupted (server restart or crash). Please submit it again." (`jobs/running.py`: the worker holds a lock
+per job; a running job whose lock nobody holds is failed when the next worker starts, when its page is
+opened, and by `jobs_cleanup`). Transfers killed by a restart are not reliably resumed; `jobs_cleanup` marks
+transfers stalled for a day as failed, and the user adds the file again.
+
+Redis hands a task that is not acknowledged within an hour (visibility timeout) to a worker again; tasks are
+acknowledged at the end (`acks_late`), so every job longer than an hour is delivered twice. The second
+delivery finds the job running and returns at once (run lock; datasets: transfer lock); this is expected
+("received" twice in `celery_worker.log`).
 
 ### Start after a reboot
 

@@ -6,18 +6,29 @@ from django.utils import timezone
 
 from .models import Job
 from .registry import get_tool
+from .running import run_lock
 
 log = logging.getLogger(__name__)
 
 
 @shared_task(acks_late=True)
 def run_job(job_id: int) -> None:
+    """Run a queued job. A job is run once: Redis hands an unacknowledged task out again after its visibility
+    timeout (1 h), and that second delivery finds the job running (or its run lock taken) and returns."""
     job = Job.objects.filter(pk=job_id, status=Job.QUEUED).first()
     if job is None:  # already started elsewhere, or deleted
         return
-    job.status = Job.RUNNING
-    job.started_at = timezone.now()
-    job.save(update_fields=["status", "started_at"])
+    with run_lock(job) as mine:
+        if not mine:
+            return
+        started = timezone.now()
+        if not Job.objects.filter(pk=job.pk, status=Job.QUEUED).update(status=Job.RUNNING, started_at=started):
+            return
+        job.status, job.started_at = Job.RUNNING, started
+        _run(job)
+
+
+def _run(job: Job) -> None:
     directory = job.directory()
     directory.mkdir(parents=True, exist_ok=True)
     logfile = directory / "job.log"

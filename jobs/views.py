@@ -12,6 +12,7 @@ from django.utils.cache import patch_vary_headers
 from django.views.decorators.http import require_GET
 
 from .models import Job
+from .running import fail_interrupted
 
 LOG_LINES = 40
 SESSION_JOBS_MAX = 20
@@ -43,6 +44,8 @@ def log_tail(job: Job) -> str:
 
 
 def status_context(job: Job) -> dict:
+    if job.status == Job.RUNNING:
+        fail_interrupted([job])  # its worker was killed (e.g. a restart): show it failed instead of running forever
     return {"job": job, "tool": job.tool_info, "log": log_tail(job), "file_view": f"{job.app}:job_file",
             "inputs_template": f"{job.app}/_job_inputs.html", "max_age_days": settings.JOB_MAX_AGE_DAYS}
 

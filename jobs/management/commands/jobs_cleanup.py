@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from jobs.datasets import LOCK_DIR, active_jobs, delete_dataset, transfer_running
 from jobs.models import DataFile, Dataset, Job, Upload
+from jobs.running import LOCK_DIR as JOB_LOCK_DIR, fail_interrupted
 
 STUCK_AFTER_DAYS = 2
 
@@ -20,8 +21,10 @@ class Command(BaseCommand):
 
     def handle(self, *args, **opts):
         now = timezone.now()
-        # jobs whose worker died
-        n_stuck = Job.objects.filter(status__in=[Job.QUEUED, Job.RUNNING],
+        # running jobs whose worker died (see jobs/running.py)
+        n_stuck = fail_interrupted()
+        # jobs left waiting/running for days (e.g. running before run locks existed)
+        n_stuck += Job.objects.filter(status__in=[Job.QUEUED, Job.RUNNING],
                                      created_at__lt=now - timedelta(days=STUCK_AFTER_DAYS)) \
             .update(status=Job.FAILED, message="The job was interrupted. Please submit it again.", finished_at=now)
 
@@ -35,6 +38,11 @@ class Command(BaseCommand):
             job.results = []
             job.save(update_fields=["status", "results"])
             n_jobs += 1
+        # lock files left by a killed worker (normally the worker removes its own)
+        active = set(Job.objects.filter(status__in=[Job.QUEUED, Job.RUNNING]).values_list("slug", flat=True))
+        for lock in (Path(settings.JOB_DIR) / JOB_LOCK_DIR).glob("*.lock"):
+            if lock.stem not in active:
+                lock.unlink(missing_ok=True)
         n_uploads = self.clean_uploads(now)
         n_datasets, n_transfers = self.clean_datasets(now)
         self.stdout.write(f"{n_stuck} interrupted jobs marked failed; results of {n_jobs} old jobs removed; "

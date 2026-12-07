@@ -142,6 +142,24 @@ def sample_stats(directory: Path, name: str, res: dict) -> dict:
     }
 
 
+def _templated(res: dict) -> dict | None:
+    """microRNA reads whose differences to the hairpin are templated at another genome locus (genome-aided mode;
+    a flag only, the reads are counted normally). None when sRNAbench did not check (library mode, older
+    versions)."""
+    sections = [s for s in (res.get("mirna") or {}).values() if isinstance(s, dict)
+                and isinstance(s.get("templated_elsewhere"), dict)]
+    if not sections:
+        return None
+    rc = sum(_num(s["templated_elsewhere"].get("rc")) for s in sections)
+    total = sum(_num(s.get("rcadj")) for s in sections)
+    return {"rc": rc, "reads": int(sum(_num(s["templated_elsewhere"].get("reads")) for s in sections)),
+            "pct": round(100 * rc / total, 2) if total else 0.0,
+            "hairpins_not_in_genome": int(sum(_num(s["templated_elsewhere"].get("hairpins_not_in_genome"))
+                                              for s in sections)),
+            "files": sorted(Path(str(((s.get("files") or {}).get("iso_annot") or {}).get("name", ""))).name
+                            for s in sections if ((s.get("files") or {}).get("iso_annot") or {}).get("name"))}
+
+
 def _genome(res: dict) -> dict | None:
     """Genome mapping of genome-aided profiling, None in library mode (or older sRNAbench)."""
     g = res.get("genome")
@@ -334,4 +352,5 @@ def sample_report(job, name: str) -> dict | None:
     sample_dir = directory / BENCH_DIR / name
     files = sorted((str(p.relative_to(sample_dir)), p.stat().st_size) for p in sample_dir.rglob("*") if p.is_file())
     return {"stats": stats, "mirnas": mirnas, "trnas": trnas[:20], "libs": libs, "files": files,
+            "templated": _templated(res),
             "classes": [c for c in CLASS_ORDER if c in stats["classes"]]}

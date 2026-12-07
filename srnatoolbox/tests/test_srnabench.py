@@ -75,7 +75,11 @@ def fake_srnabench(cmd, **kwargs):
                         "raw_reads": 1200.0, "adapter_dimer_reads": 100, "ultra_short_reads": 50,
                         "length_filtered_reads": 50, "reads": 1000.0, "unique_reads": 50,
                         "files": {"read_length": {"name": f"{rel}/stat/reads_length.tsv"}}},
-            "mirna": {"Hsa_mgdb": {"rcadj_mature": 150.0, "files": {"mature_MA": {"name": f"{rel}/Hsa_mgdb.tsv"}}}},
+            "mirna": {"Hsa_mgdb": {"rcadj_mature": 150.0, "rcadj": 150.0,
+                                   "files": {"mature_MA": {"name": f"{rel}/Hsa_mgdb.tsv"},
+                                             "iso_annot": {"name": f"{rel}/Hsa_mgdb_annot.tsv"}},
+                                   **({"templated_elsewhere": {"reads": 2, "rc": 3.0, "hairpins_not_in_genome": 1}}
+                                      if mode == "genome" else {})}},
             "trna": {"tRNA": {"rcadj": 20.0, "files": {"senseMA": {"name": f"{rel}/trna.tsv"}}}},
             "libs": {"ncRNA": {"rcadj": 5.0, "seq_count": 2, "reference": {"short_desc": "small non-coding RNAs"}}},
             "postproc": {"files": {"mapping_stat_total": {"name": f"{rel}/stat/mapping_stat.tsv"}}}}))
@@ -314,6 +318,11 @@ class SrnabenchJobTests(TestCase):
         r = self.client.get(reverse("srnatoolbox:job_sample", args=[job.slug, "CTL_1"]))
         self.assertContains(r, 'id="genome-line"')
         self.assertContains(r, "3.5 %")
+        self.assertContains(r, 'id="templated-line"')
+        self.assertContains(r, "3 microRNA reads (2.00 % of the microRNA reads)")
+        self.assertContains(r, "These reads are not errors")
+        self.assertContains(r, "column 9 of Hsa_mgdb_annot.tsv")
+        self.assertContains(r, "1 hairpin\n")
         header = (job.directory() / "sample_summary.tsv").read_text().splitlines()[0]
         self.assertIn("genome_percent\tunassigned_genomic_percent", header)
         # libraries only, sequential, genome check off (ignored without genome mapping)
@@ -326,6 +335,8 @@ class SrnabenchJobTests(TestCase):
         r = self.client.get(job2.get_absolute_url())
         self.assertContains(r, "libraries only · one library after the other")
         self.assertNotContains(r, ">Genome</th>")
+        r = self.client.get(reverse("srnatoolbox:job_sample", args=[job2.slug, "CTL_1"]))
+        self.assertNotContains(r, 'id="templated-line"')  # not checked without genome mapping
         _, run = self.post(keep_genome_better="on")
         self.assertIn("--no_genome_check", [str(c) for c in run.call_args_list[-1].args[0]])
         # a genome without index: libraries only whatever the form says

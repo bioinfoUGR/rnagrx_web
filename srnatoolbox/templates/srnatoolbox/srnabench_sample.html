@@ -66,6 +66,20 @@
       <h2 class="h5 mb-1">Most abundant microRNAs</h2>
       <p class="small text-secondary">The {{ report.mirnas|length }} most abundant; all microRNAs are in the sample ZIP and in the job's matrices.
         Adjusted counts share multi-mapping reads; RPM per million reads in analysis.</p>
+      {% with t=report.templated %}{% if t %}
+      <div class="templated-note small mb-3" id="templated-line">
+        {% if t.rc %}<p class="mb-1"><strong>{{ t.rc|floatformat:"0g" }} microRNA reads ({{ t.pct|floatformat:2 }} % of the microRNA reads)</strong>
+          differ from their hairpin, for example by a 3′ tail, in a way that is found unchanged elsewhere in the genome.</p>
+        <p class="mb-1 text-secondary">These reads are not errors and are counted normally for their microRNA. The note only
+          matters for isomiRs: such a variant may come from a paralog or copy of the microRNA gene that the microRNA
+          database does not list, rather than from tailing or editing of the microRNA itself.
+          {% if t.files %}Each read's other genome locus is in column 9 of {{ t.files|join:", " }} (in the sample ZIP).{% endif %}</p>
+        {% else %}<p class="mb-1 text-secondary">No microRNA read variant of this sample is found unchanged elsewhere in the genome
+          (checked for isomiRs: tails and other differences to the hairpin).</p>{% endif %}
+        {% if t.hairpins_not_in_genome %}<p class="mb-0 text-secondary">{{ t.hairpins_not_in_genome }} hairpin{{ t.hairpins_not_in_genome|pluralize }}
+          of the microRNA reference {{ t.hairpins_not_in_genome|pluralize:"is,are" }} not in the genome, so {{ t.hairpins_not_in_genome|pluralize:"its,their" }} reads could not be checked.</p>{% endif %}
+      </div>
+      {% endif %}{% endwith %}
       <div class="table-responsive"><table class="table table-sm results-table sortable mb-0">
         <thead><tr><th data-sort="text">microRNA</th><th class="num" data-sort="num">Unique reads</th><th class="num" data-sort="num">Read count</th>
           <th class="num" data-sort="num">Adjusted</th><th class="num" data-sort="num">RPM</th><th data-sort="text">Precursor</th></tr></thead>

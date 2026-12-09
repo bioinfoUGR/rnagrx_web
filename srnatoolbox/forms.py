@@ -256,6 +256,8 @@ class SrnadeForm(forms.Form):
     """Samples and settings of an sRNAde run. `parent` (srnatoolbox.de.Parent) gives the samples of the
     sRNAbench job, their annotations and the RNA types it profiled."""
 
+    help_prefix = "de_"  # keys of srnatoolbox/help.py
+
     column = forms.ChoiceField(label="Compare by", widget=forms.Select(attrs={"class": "form-select"}))
     groups = forms.MultipleChoiceField(label="Groups", widget=forms.CheckboxSelectMultiple,
                                        error_messages={"required": "Select at least two groups."})

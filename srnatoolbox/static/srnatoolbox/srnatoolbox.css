@@ -84,3 +84,14 @@ table.sortable th[data-dir="desc"]::after { content: " ▼"; font-size: .7em; }
 .explore-load { display: inline-block; height: .6rem; border-radius: 2px; vertical-align: middle; }
 .explore-methods > summary { cursor: pointer; list-style-position: inside; }
 .explore-methods h3 { margin-top: .75rem; }
+
+/* in-page help: "i" buttons (help.js) and folded "How to read this" */
+.info-btn { display: inline-flex; align-items: center; justify-content: center; width: 1.15rem; height: 1.15rem;
+  margin: 0 .3rem; padding: 0; border: 1px solid #8a96a3; border-radius: 50%; background: #fff; color: #52606d;
+  font: italic 600 .72rem/1 Georgia, serif; vertical-align: .1em; cursor: pointer; }
+.info-btn:hover, .info-btn[aria-expanded="true"] { border-color: #1d5f99; color: #fff; background: #1d5f99; }
+.info-btn:focus-visible { outline: 2px solid #1d5f99; outline-offset: 2px; }
+.help-popover { max-width: 320px; font-size: .85rem; }
+details.howto { margin-top: .5rem; font-size: .875rem; color: #52606d; }
+details.howto > summary { cursor: pointer; color: #1d5f99; width: max-content; }
+details.howto > p { margin: .35rem 0 0; max-width: 60rem; }

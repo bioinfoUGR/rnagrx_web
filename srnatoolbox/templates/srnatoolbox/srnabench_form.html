@@ -1,5 +1,5 @@
 {% extends "srnatoolbox/base_srnatoolbox.html" %}
-{% load humanize static %}
+{% load humanize static srnatoolbox_help %}
 {% block page_title %}{{ tool.label }}{% endblock %}
 {% block srnatoolbox_content %}
 <section class="page-head">
@@ -64,7 +64,7 @@
     </div>
 
     <fieldset class="mt-2">
-      <legend class="form-label fw-semibold fs-6">microRNA reference</legend>
+      <legend class="form-label fw-semibold fs-6">microRNA reference {{ form.mirdb|info }}</legend>
       <div class="mirdb-choices">
         {% for radio in form.mirdb %}
         <div class="form-check form-check-inline me-4">
@@ -89,7 +89,7 @@
     <h2 class="h5">3. Preprocessing and mapping</h2>
     <div class="row g-3">
       <div class="col-lg-6">
-        <label class="form-label small fw-semibold" for="{{ form.protocol.id_for_label }}">{{ form.protocol.label }}</label>{{ form.protocol }}
+        <label class="form-label small fw-semibold" for="{{ form.protocol.id_for_label }}">{{ form.protocol.label }}</label>{{ form.protocol|info }}{{ form.protocol }}
         <div class="form-text">Sets the 3' adapter and the random nucleotides or UMIs to remove; change the values
           below for your own adapter.</div>
         {% for e in form.protocol.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
@@ -110,7 +110,7 @@
       </div>
     </fieldset>
     <div class="row g-3 mt-1">
-      <div class="col-6 col-lg-2"><label class="form-label small fw-semibold" for="{{ form.mm.id_for_label }}">{{ form.mm.label }}</label>{{ form.mm }}</div>
+      <div class="col-6 col-lg-2"><label class="form-label small fw-semibold" for="{{ form.mm.id_for_label }}">{{ form.mm.label }}</label>{{ form.mm|info }}{{ form.mm }}</div>
       <fieldset class="col-lg-10" id="profiling">
         <legend class="form-label small fw-semibold mb-1">{{ form.profiling.label }}</legend>
         {% for radio in form.profiling %}

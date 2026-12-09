@@ -1,5 +1,5 @@
 {% extends "srnatoolbox/base_srnatoolbox.html" %}
-{% load humanize static %}
+{% load humanize static srnatoolbox_help %}
 {% block page_title %}{{ tool.label }}{% endblock %}
 {% block srnatoolbox_content %}
 <section class="page-head">
@@ -20,7 +20,7 @@
     <h2 class="h5">1. Groups</h2>
     <div class="row g-3 align-items-start">
       <div class="col-md-4">
-        <label class="form-label small fw-semibold" for="{{ form.column.id_for_label }}">{{ form.column.label }}</label>
+        <label class="form-label small fw-semibold" for="{{ form.column.id_for_label }}">{{ form.column.label }}</label>{{ form.column|info }}
         <select name="column" id="{{ form.column.id_for_label }}" class="form-select" data-reload="?{% if request.GET.from %}from={{ request.GET.from|urlencode }}&amp;{% endif %}column=">
           {% for c in parent.columns %}<option value="{{ c }}" {% if c == column %}selected{% endif %}>{{ c }}</option>{% endfor %}
         </select>

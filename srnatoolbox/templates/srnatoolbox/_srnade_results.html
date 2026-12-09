@@ -1,4 +1,4 @@
-<ul class="nav nav-tabs mt-4" role="tablist">
+{% load srnatoolbox_help %}<ul class="nav nav-tabs mt-4" role="tablist">
   {% if de.comparisons|length > 1 %}<li class="nav-item" role="presentation"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-summary" type="button" role="tab">Summary</button></li>{% endif %}
   <li class="nav-item" role="presentation"><button class="nav-link{% if de.comparisons|length < 2 %} active{% endif %}" data-bs-toggle="tab" data-bs-target="#tab-de" type="button" role="tab" id="tab-de-button">{% if de.comparisons|length > 1 %}Comparisons{% else %}Differential expression{% endif %}</button></li>
   <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-files" type="button" role="tab">Files</button></li>
@@ -50,6 +50,7 @@
       <div class="col-lg-6"><section class="card h-100"><div class="card-body">
         <h2 class="h5 mb-1">Volcano plot</h2><p class="small text-secondary" id="volcano-note">log2 fold change against −log10 p-value; hover for the name.</p>
         <div id="chart-volcano" class="chart" style="height: 380px" role="img" aria-label="Volcano plot"></div>
+        {% howto "de_volcano" %}
       </div></section></div>
       <div class="col-lg-6"><section class="card h-100"><div class="card-body">
         <h2 class="h5 mb-1">Heatmap</h2><p class="small text-secondary" id="heatmap-note">z-score of log2 CPM per sample.</p>
@@ -74,6 +75,7 @@
           <tbody></tbody>
         </table>
       </div>
+      {% howto "de_results" %}
     </div></section>
   </div>
 

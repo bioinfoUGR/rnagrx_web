@@ -2,7 +2,7 @@ from django.urls import path
 
 from jobs import views as job_views
 
-from . import views, views_bench, views_data, views_de, views_explore
+from . import views, views_annotate, views_bench, views_data, views_de, views_explore
 
 app_name = "srnatoolbox"
 urlpatterns = [
@@ -18,6 +18,7 @@ urlpatterns = [
     path("job/<str:slug>/de/", views_de.srnade_view, name="srnade"),
     path("job/<str:slug>/de/pca/", views_de.srnade_pca, name="srnade_pca"),
     path("job/<str:slug>/de/file/<path:path>", views_de.de_file, name="de_file"),
+    path("job/<str:slug>/annotate/", views_annotate.annotate_view, name="annotate"),
     path("job/<str:slug>/explore/", views_explore.explore_view, name="explore"),
     path("job/<str:slug>/explore/data/", views_explore.explore_data, name="explore_data"),
     # datasets

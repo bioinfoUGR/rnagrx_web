@@ -16,6 +16,7 @@ from jobs.tasks import submit
 from jobs.views import job_view as generic_job_view
 from jobs.views import log_tail, remember_job, status_context
 
+from . import annotate
 from . import species as species_index
 from .forms import (COPYABLE, DEFAULTS, KITS, LIBS_ASSIGNMENTS, MIRNA_ALIGN_HELP, MIRNA_LABELS, PROFILING_HELP, PROTOCOL_LABELS, SrnabenchForm,
                     umi_text)
@@ -216,6 +217,11 @@ def job_view(request, slug):
     remember_job(request, job)
     rerun_url = _rerun_url(job)
     summary = load_summary(job) if job.status == Job.DONE else None
+    if summary is not None:  # annotation changed on the dataset after profiling: group by it
+        columns = annotate.effective(job)[0]
+        if summary.get("group_column", "") != (columns[0] if columns else ""):
+            annotate.regroup(job)
+            summary = load_summary(job)
     used = (summary or {}).get("totals", {}).get("profiling") if summary else None
     if summary is not None and used is None:  # summaries written before genome-aided profiling
         used = profiling_used(job)

@@ -1,4 +1,11 @@
 {% load humanize %}
+{% if not summary.group_column %}
+<div class="alert alert-info d-flex flex-wrap gap-3 justify-content-between align-items-center mt-3" role="note">
+  <div><strong>The samples of this job have no groups yet.</strong>
+    With an annotation, this page shows group means, Heatmap and PCA colour by group, and sRNAde can compare groups. No rerun is needed.</div>
+  <a class="btn btn-primary" href="{% url 'srnatoolbox:annotate' job.slug %}">Annotate samples</a>
+</div>
+{% endif %}
 <div class="kv-tiles mt-3">
   <div><strong>{{ summary.totals.raw|intword }}</strong><span>raw reads, all samples</span></div>
   <div><strong>{{ summary.totals.reads|intword }}</strong><span>reads in analysis ({{ summary.totals.reads_pct }} %)</span></div>
@@ -27,7 +34,10 @@
             Adapter dimers, too short and in analysis are % of the raw reads, microRNA is % of the reads in analysis;
             hover a percentage for the number of reads.
             {% if summary.samples|length > 2 %}Samples far below the others are highlighted.{% endif %}</p></div>
-        <input class="form-control form-control-sm table-filter" type="search" placeholder="Filter samples" aria-label="Filter samples" data-table="sample-results">
+        <div class="d-flex gap-2 align-items-center">
+          {% if summary.group_column %}<a class="small text-nowrap" href="{% url 'srnatoolbox:annotate' job.slug %}">Edit annotation</a>{% endif %}
+          <input class="form-control form-control-sm table-filter" type="search" placeholder="Filter samples" aria-label="Filter samples" data-table="sample-results">
+        </div>
       </div>
       <div class="table-responsive mt-2">
       <table class="table table-sm results-table sortable" id="sample-results">

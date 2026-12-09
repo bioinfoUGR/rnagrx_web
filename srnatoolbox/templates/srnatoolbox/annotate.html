@@ -1,0 +1,88 @@
+{% extends "srnatoolbox/base_srnatoolbox.html" %}
+{% load static %}
+{% block page_title %}Annotate samples · job {{ job.slug }}{% endblock %}
+{% block srnatoolbox_content %}
+<section class="page-head">
+  <div>
+    <p class="eyebrow"><a href="{{ job.get_absolute_url }}">sRNAbench job {{ job.slug }}</a> · {{ rows|length }} samples</p>
+    <h1 class="h3">Annotate samples</h1>
+    <p class="small text-secondary mb-0">Type in the cells, paste a column from a spreadsheet, or upload a sample sheet. The first column defines the groups of the job page; Heatmap and PCA and sRNAde can use every column. No rerun is needed.</p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-secondary" href="{{ job.get_absolute_url }}">← Back to the job</a>
+    <a class="btn btn-outline-primary" href="?format=tsv" download>Download template</a>
+  </div>
+</section>
+
+{% if error %}<div class="alert alert-danger py-2" role="alert">{{ error }}</div>{% endif %}
+{% for n in notes %}<div class="alert alert-info py-2" role="status">{{ n }}</div>{% endfor %}
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6">
+    <form class="card h-100" method="post" enctype="multipart/form-data">
+      <div class="card-body">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="upload">
+        <label class="form-label fw-semibold" for="an-sheet">Upload sample sheet</label>
+        <p class="small text-secondary">TSV, CSV or Excel with a column <code>name</code> (the sample names of this job) and one column per annotation. The values fill the table below; nothing is saved until you press “Save annotation”.</p>
+        <div class="input-group">
+          <input class="form-control" type="file" id="an-sheet" name="sheet" accept=".tsv,.txt,.csv,.xlsx" required>
+          <button class="btn btn-outline-primary" type="submit">Read sheet</button>
+        </div>
+      </div>
+    </form>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-body">
+        <label class="form-label fw-semibold" for="an-paste">Paste a column</label>
+        <p class="small text-secondary">One value per line, in the order of the table (as copied from a spreadsheet column).</p>
+        <textarea class="form-control mb-2" id="an-paste" rows="2"></textarea>
+        <div class="input-group">
+          <label class="input-group-text" for="an-paste-col">into</label>
+          <select class="form-select" id="an-paste-col"></select>
+          <button class="btn btn-outline-primary" type="button" id="an-paste-go">Fill</button>
+        </div>
+        <p class="small mt-2 mb-0" id="an-paste-msg" role="status"></p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<form method="post" id="an-form">
+  {% csrf_token %}
+  <input type="hidden" name="action" value="save">
+  <div class="table-responsive card mb-3">
+    <table class="table table-sm align-middle mb-0" id="an-table">
+      <thead class="table-light">
+        <tr>
+          <th scope="col">Sample</th>
+          {% for c in columns %}<th scope="col"><input class="form-control form-control-sm fw-semibold" name="col" value="{{ c }}" maxlength="64" aria-label="Column name"></th>{% endfor %}
+          <th scope="col"><input class="form-control form-control-sm" name="col" value="" maxlength="64" placeholder="New column" aria-label="New column name"></th>
+          <th scope="col" class="text-nowrap"><button type="button" class="btn btn-sm btn-outline-secondary" id="an-add" data-max="{{ max_columns }}">+ Add column</button></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for i, name, vals in rows %}
+        <tr data-i="{{ i }}">
+          <th scope="row" class="fw-normal text-nowrap">{{ name }}</th>
+          {% for v in vals %}<td><input class="form-control form-control-sm" name="v{{ i }}" value="{{ v }}" aria-label="{{ name }}"></td>{% endfor %}
+          <td><input class="form-control form-control-sm" name="v{{ i }}" value="" aria-label="{{ name }}"></td>
+          <td></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="small text-secondary">
+    Saved for this job, and kept with it after the dataset expires. To remove a column, clear its name.
+    {% if dataset %}Also written to the sample sheet of the dataset <a href="{{ dataset.get_absolute_url }}">{{ dataset.title|default:dataset.slug }}</a>, so later jobs on it have the annotation too: new columns are added and empty cells filled; values the dataset already has are never overwritten.
+    {% else %}The dataset of this job no longer exists, so the annotation is stored on the job only.{% endif %}
+  </p>
+  <div class="d-flex gap-2 justify-content-end">
+    <a class="btn btn-outline-secondary" href="{{ job.get_absolute_url }}">Cancel</a>
+    <button class="btn btn-primary" type="submit">Save annotation</button>
+  </div>
+</form>
+<script src="{% static 'srnatoolbox/annotate.js' %}" defer></script>
+{% endblock %}

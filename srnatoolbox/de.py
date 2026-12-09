@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from jobs.models import Dataset, Job
+from jobs.models import Job
 
 from .summary import BENCH_DIR, load_summary, results_json
 
@@ -34,14 +34,12 @@ class Parent:
     def __init__(self, job: Job):
         self.job = job
         self.summary = load_summary(job) or {}
-        # annotations: the dataset's current sample sheet (annotating after profiling is fine), else the
-        # snapshot taken when the sRNAbench job was submitted
-        self.columns: list[str] = list(job.inputs.get("columns", []))
-        current: dict[str, dict] = {}
-        self.dataset = Dataset.objects.filter(slug=job.inputs.get("dataset", ""), deleted_at__isnull=True).first()
-        if self.dataset is not None:
-            self.columns = list(self.dataset.columns)
-            current = dict(self.dataset.samples.values_list("name", "annotations"))
+        # annotations: the job's own (edited on the job page), else the dataset's current sample sheet, else
+        # the snapshot taken at submission (srnatoolbox.annotate.effective)
+        from .annotate import dataset_of, effective
+        self.dataset = dataset_of(job)
+        columns, current = effective(job)
+        self.columns: list[str] = columns
         stats = {s["name"]: s for s in self.summary.get("samples", [])}
         self.failed = [f["name"] for f in self.summary.get("failed", [])]
         self.samples = []
@@ -49,7 +47,7 @@ class Parent:
             st = stats.get(s["name"])
             if st is None:
                 continue
-            annotations = current.get(s["name"], s.get("annotations", {})) or {}
+            annotations = current.get(s["name"]) or {}
             self.samples.append({"name": s["name"], "annotations": annotations, "reads": st["reads"],
                                  "mirna_pct": st["mirna_pct"], "flags": list(st.get("flags", []))})
         self.library_types = self._library_types()

@@ -198,6 +198,97 @@
       heatmap(c);
     }
 
+    // ---- summary across comparisons (the Summary tab, jobs with more than one comparison)
+    const sumTable = document.getElementById("sum-table");
+    if (sumTable) {
+      const flaggedNode = document.getElementById("de-flagged");
+      const flagged = new Set(JSON.parse(flaggedNode ? flaggedNode.textContent : "[]").map((g) => g.group));
+      const skipBox = document.getElementById("sum-skip-flagged");
+      const methods = [...new Set(de.analyses.filter((a) => a.stats).map((a) => a.method))];
+      const choices = (methods.length > 1 ? [["consensus", "all methods"]] : []).concat(methods.map((m) => [m, m]));
+      let by = choices.length ? choices[0][0] : "";
+      const byWrap = document.getElementById("sum-by");
+      byWrap.innerHTML = choices.map(([k, l], i) => `<input type="radio" class="btn-check" name="sum-by" id="sum-by-${i}" value="${esc(k)}"${i === 0 ? " checked" : ""}>` +
+        `<label class="btn btn-sm btn-outline-primary" for="sum-by-${i}">${esc(l)}</label>`).join("");
+      const label = (c) => `${c.a} vs ${c.b}` + (multiRef ? ` · ${LIB[c.library] || c.library}` : "");
+      let lines = [];
+
+      // [name, log2 FC, FDR] of the significant references of one analysis
+      function sigRows(a) {
+        const rows = new Map(a.rows.map((r) => [r[0], r]));
+        const names = a.significant || a.rows.filter((r) => r[5] !== null && r[5] < de.fdr && Math.abs(r[3] || 0) >= de.log2fc).map((r) => r[0]);
+        return names.map((n) => { const r = rows.get(n); return [n, r ? r[3] : null, r ? r[5] : null]; });
+      }
+
+      function summarise() {
+        const skip = skipBox && skipBox.checked ? flagged : new Set();
+        const hits = new Map();
+        let used = 0, withHits = 0, noTest = 0;
+        de.comparisons.forEach((c, ci) => {
+          if (skip.has(c.a) || skip.has(c.b)) return;
+          used++;
+          const tested = c.analyses.map((id) => byId[id]).filter((a) => a && a.stats);
+          if (!tested.length) { noTest++; return; }
+          let found = [];
+          if (by === "consensus") {
+            // significant with every method; FDR = the highest of the methods, log2 FC = their mean
+            const per = tested.map((a) => new Map(sigRows(a).map((x) => [x[0], x])));
+            found = [...per[0].keys()].filter((n) => per.every((m) => m.has(n))).map((n) => {
+              const vals = per.map((m) => m.get(n));
+              const lfcs = vals.map((v) => v[1]).filter((v) => v !== null);
+              const fdrs = vals.map((v) => v[2]).filter((v) => v !== null);
+              return [n, lfcs.length ? lfcs.reduce((x, y) => x + y, 0) / lfcs.length : null, fdrs.length ? Math.max(...fdrs) : null];
+            });
+          } else {
+            const a = tested.find((x) => x.method === by);
+            if (a) found = sigRows(a);
+          }
+          if (found.length) withHits++;
+          found.forEach(([n, lfc, fdr]) => { if (!hits.has(n)) hits.set(n, []); hits.get(n).push({c, ci, lfc, fdr}); });
+        });
+        const pick = (list, key, better) => list.filter((h) => h[key] !== null).reduce((x, h) => (x === null || better(h[key], x[key]) ? h : x), null);
+        lines = [...hits.entries()].map(([name, list]) => ({name, list,
+          minFdr: pick(list, "fdr", (a, b) => a < b), maxLfc: pick(list, "lfc", (a, b) => a > b), minLfc: pick(list, "lfc", (a, b) => a < b)}))
+          .sort((x, y) => y.list.length - x.list.length || ((x.minFdr ? x.minFdr.fdr : 1) - (y.minFdr ? y.minFdr.fdr : 1)));
+        const cell = (h, key, f) => (h ? `<td class="num" data-value="${h[key]}">${f(h[key])}<span class="d-block small text-secondary">${esc(label(h.c))}</span></td>` : '<td class="num" data-value="">–</td>');
+        sumTable.tBodies[0].innerHTML = lines.map((l) => `<tr><td>${esc(l.name)}</td><td class="num" data-value="${l.list.length}">${l.list.length}</td><td>` +
+          l.list.map((h) => `<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 me-1 mb-1 de-chip" data-ci="${h.ci}">${esc(label(h.c))} ${h.lfc > 0 ? "↑" : h.lfc < 0 ? "↓" : ""}</button>`).join("") +
+          `</td>${cell(l.minFdr, "fdr", fmtP)}${cell(l.maxLfc, "lfc", (v) => fmt(v, 2))}${cell(l.minLfc, "lfc", (v) => fmt(v, 2))}</tr>`).join("") ||
+          '<tr><td colspan="6" class="text-secondary">No reference is significant in any of these comparisons.</td></tr>';
+        document.getElementById("sum-tiles").innerHTML =
+          `<div><strong>${lines.length.toLocaleString()}</strong><span>references significant in at least one comparison</span></div>` +
+          `<div><strong>${withHits} of ${used}</strong><span>comparisons with significant references</span></div>` +
+          (noTest ? `<div><strong>${noTest}</strong><span>comparisons without a test (a group with one sample)</span></div>` : "");
+        document.getElementById("sum-note").textContent = `Significant: FDR < ${de.fdr} and |log2 fold change| ≥ ${de.log2fc}` +
+          (by === "consensus" ? ", with every method; FDR is then the highest and log2 FC the mean of the methods' values" : ` with ${by}`) +
+          ". “In”: the number of comparisons where it is significant. Lowest FDR, largest and smallest log2 FC are taken over those comparisons. Click a comparison to open it." +
+          (skip.size ? ` Left out: comparisons with ${[...skip].join(", ")}.` : "");
+      }
+
+      byWrap.addEventListener("change", (e) => { by = e.target.value; summarise(); });
+      if (skipBox) skipBox.addEventListener("change", summarise);
+      sumTable.addEventListener("click", (e) => {
+        const chip = e.target.closest(".de-chip");
+        if (!chip) return;
+        select.value = chip.dataset.ci;
+        select.dispatchEvent(new Event("change"));
+        const tab = document.getElementById("tab-de-button");
+        if (tab && window.bootstrap) window.bootstrap.Tab.getOrCreateInstance(tab).show();
+      });
+      document.getElementById("sum-download").addEventListener("click", () => {
+        const head = ["name", "significant_in", "comparisons", "lowest_fdr", "lowest_fdr_in", "largest_log2fc", "largest_log2fc_in", "smallest_log2fc", "smallest_log2fc_in"];
+        const v = (h, key) => (h ? [h[key], label(h.c)] : ["", ""]);
+        const text = [head.join("\t")].concat(lines.map((l) => [l.name, l.list.length, l.list.map((h) => label(h.c) + (h.lfc > 0 ? " up" : " down")).join("; "),
+          ...v(l.minFdr, "fdr"), ...v(l.maxLfc, "lfc"), ...v(l.minLfc, "lfc")].join("\t"))).join("\n") + "\n";
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([text], {type: "text/tab-separated-values"}));
+        a.download = `${document.getElementById("de-job") ? JSON.parse(document.getElementById("de-job").textContent) : "srnade"}_summary_${by}.tsv`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      });
+      summarise();
+    }
+
     select.addEventListener("change", () => { fillMethods(); show(); });
     methodSel.addEventListener("change", show);
     fillMethods();

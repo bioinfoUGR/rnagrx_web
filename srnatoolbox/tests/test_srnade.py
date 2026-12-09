@@ -220,6 +220,27 @@ class SrnadeTests(TestCase):
         self.assertEqual((a["method"], a["stats"], a["up"], a["down"]), ("edgeR", False, 0, 0))
         self.assertEqual(de["comparisons"][0]["consensus_up"], [])
 
+    def test_summary_tab_and_flagged_groups(self):
+        self.post()
+        job = Job.objects.get(tool="srnade")
+        self.assertNotContains(self.client.get(job.get_absolute_url()), 'id="tab-summary"')  # one comparison
+        # a second comparison; all control samples flagged by sRNAbench
+        path = job.directory() / "de_summary.json"
+        de = json.loads(path.read_text())
+        de["comparisons"].append(dict(de["comparisons"][0], a="tumour", b="other"))
+        path.write_text(json.dumps(de))
+        bench_summary = self.bench.directory() / "summary.json"
+        summary = json.loads(bench_summary.read_text())
+        for smp in summary["samples"]:
+            if smp["name"].startswith("B"):
+                smp["flags"] = ["low microRNA share"]
+        bench_summary.write_text(json.dumps(summary))
+        r = self.client.get(job.get_absolute_url())
+        self.assertContains(r, 'id="tab-summary"')
+        self.assertContains(r, "<strong>control</strong> (3 samples, low microRNA share)")
+        from srnatoolbox.views_de import flagged_groups
+        self.assertEqual([g["group"] for g in flagged_groups(job, de)], ["control"])
+
     def test_parent_results_deleted(self):
         shutil.rmtree(self.bench.directory() / "bench")
         self.post()

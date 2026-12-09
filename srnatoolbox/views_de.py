@@ -14,6 +14,7 @@ from jobs.views import recent_jobs, remember_job, status_context
 
 from .de import DE_DIR, Parent, far_from_group, load_de_summary, pca
 from .forms import COUNT_LABELS, DE_METHOD_LABELS, FILTER_LABELS, LIBRARY_LABELS, SrnadeForm
+from .summary import load_summary
 from .tools import TOOLS
 
 
@@ -136,12 +137,31 @@ def srnade_job_view(request, job: Job):
         context["rerun_url"] = reverse("srnatoolbox:srnade", args=[bench.slug]) + f"?from={job.slug}"
     if job.status == Job.DONE:
         context["de"] = load_de_summary(job)
+        context["flagged_groups"] = flagged_groups(job, context["de"])
     if request.htmx and not request.htmx.history_restore_request:
         response = render(request, "srnatoolbox/_srnade_status.html", context)
     else:
         response = render(request, "srnatoolbox/srnade_job.html", context)
     patch_vary_headers(response, ("HX-Request",))
     return response
+
+
+def flagged_groups(job: Job, de: dict | None) -> list[dict]:
+    """Groups of this sRNAde job whose samples were all flagged by sRNAbench (e.g. "low microRNA share")."""
+    bench = job.parent
+    summary = load_summary(bench) if bench is not None else None
+    if not de or not summary:
+        return []
+    flags = {s["name"]: s.get("flags") or [] for s in summary.get("samples", [])}
+    groups: dict[str, list[str]] = {}
+    for s in de.get("samples", []):
+        groups.setdefault(s["group"], []).append(s["name"])
+    out = []
+    for g, names in sorted(groups.items()):
+        if names and all(flags.get(n) for n in names):
+            reasons = sorted({f for n in names for f in flags[n]})
+            out.append({"group": g, "samples": len(names), "flags": reasons})
+    return out
 
 
 def _group_counts(job: Job) -> list[tuple[str, int]]:

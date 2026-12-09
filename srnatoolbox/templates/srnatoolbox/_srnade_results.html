@@ -1,10 +1,39 @@
 <ul class="nav nav-tabs mt-4" role="tablist">
-  <li class="nav-item" role="presentation"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-de" type="button" role="tab">Differential expression</button></li>
+  {% if de.comparisons|length > 1 %}<li class="nav-item" role="presentation"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-summary" type="button" role="tab">Summary</button></li>{% endif %}
+  <li class="nav-item" role="presentation"><button class="nav-link{% if de.comparisons|length < 2 %} active{% endif %}" data-bs-toggle="tab" data-bs-target="#tab-de" type="button" role="tab" id="tab-de-button">{% if de.comparisons|length > 1 %}Comparisons{% else %}Differential expression{% endif %}</button></li>
   <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-files" type="button" role="tab">Files</button></li>
   <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-log" type="button" role="tab">Log</button></li>
 </ul>
 <div class="tab-content">
-  <div class="tab-pane fade show active" id="tab-de" role="tabpanel">
+  {% if de.comparisons|length > 1 %}
+  <div class="tab-pane fade show active" id="tab-summary" role="tabpanel">
+    <div class="kv-tiles mt-3" id="sum-tiles"></div>
+    <div class="d-flex flex-wrap gap-3 align-items-end mt-3">
+      <div><span class="form-label small fw-semibold d-block mb-1" id="sum-by-label">Significant by</span>
+        <div class="btn-group" role="group" aria-labelledby="sum-by-label" id="sum-by"></div></div>
+      {% if flagged_groups %}
+      <div class="form-check mb-1">
+        <input class="form-check-input" type="checkbox" id="sum-skip-flagged" checked>
+        <label class="form-check-label" for="sum-skip-flagged">Leave out groups whose samples are all flagged for quality:
+          {% for g in flagged_groups %}<strong>{{ g.group }}</strong> ({{ g.samples }} sample{{ g.samples|pluralize }}, {{ g.flags|join:", " }}){% if not forloop.last %}, {% endif %}{% endfor %}</label>
+      </div>
+      {% endif %}
+      <div class="ms-auto d-flex gap-2">
+        <input class="form-control form-control-sm table-filter" type="search" placeholder="Filter" aria-label="Filter the summary" data-table="sum-table">
+        <button class="btn btn-sm btn-outline-primary text-nowrap" type="button" id="sum-download">Table (TSV)</button>
+      </div>
+    </div>
+    <div class="table-responsive mt-2 de-table-wrap">
+      <table class="table table-sm results-table sortable" id="sum-table">
+        <thead><tr><th data-sort="text">Name</th><th class="num" data-sort="num">In</th><th>Significant comparisons (↑ higher in the first group)</th>
+          <th class="num" data-sort="num">Lowest FDR</th><th class="num" data-sort="num">Largest log2 FC</th><th class="num" data-sort="num">Smallest log2 FC</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="small text-secondary mt-2" id="sum-note"></p>
+  </div>
+  {% endif %}
+  <div class="tab-pane fade{% if de.comparisons|length < 2 %} show active{% endif %}" id="tab-de" role="tabpanel">
     <div class="d-flex flex-wrap gap-3 align-items-end mt-3" id="de-controls">
       <div><label class="form-label small fw-semibold mb-1" for="de-comparison">Comparison</label>
         <select class="form-select" id="de-comparison"></select></div>
@@ -62,4 +91,5 @@
   </div>
 </div>
 {{ de|json_script:"de-data" }}
+{{ flagged_groups|json_script:"de-flagged" }}
 {{ job.slug|json_script:"de-job" }}

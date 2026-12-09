@@ -14,7 +14,7 @@
 
   function layout(extra) {
     return Object.assign({font: FONT, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-      margin: {l: 50, r: 10, t: 10, b: 40}, hoverlabel: {font: FONT}}, extra);
+      margin: {l: 50, r: 10, t: 10, b: 40}, hoverlabel: {bgcolor: "#ffffff", bordercolor: "#c9ced4", font: FONT}}, extra);
   }
 
   function classesChart(el, samples, classes) {

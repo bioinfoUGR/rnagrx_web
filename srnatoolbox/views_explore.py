@@ -25,6 +25,9 @@ def explore_view(request, slug):
         return render(request, "srnatoolbox/explore_unavailable.html", {"bench": job, "parent": parent}, status=409)
     s = explore.parse(request.GET, parent, tables)
     chosen = set(s.samples)
+    # back to the sRNAde job the user came from (only one of this job's own), else to the sRNAbench job
+    came_from = job.children.filter(tool="srnade", slug=request.GET.get("from", "")[:40]).first()
+    back = came_from or job
     config = {
         "data_url": reverse("srnatoolbox:explore_data", args=[job.slug]),
         "sample_url": reverse("srnatoolbox:job_sample", args=[job.slug, "__name__"]),
@@ -32,7 +35,8 @@ def explore_view(request, slug):
         "samples": [{"name": x["name"], "annotations": x["annotations"]} for x in parent.samples],
     }
     return render(request, "srnatoolbox/explore.html", {
-        "bench": job, "parent": parent, "tables": tables, "s": s, "config": config,
+        "bench": job, "parent": parent, "tables": [(k, label, explore.table_group(k)) for k, label in tables], "s": s, "config": config, "back": back,
+        "back_label": f"sRNAde job {back.slug}" if came_from else f"sRNAbench job {job.slug}",
         "de_sources": explore.de_sources(job), "row_counts": explore.ROW_COUNTS,
         "feature_counts": explore.FEATURE_COUNTS, "distances": explore.SHORT_DISTANCES,
         "mds_distances": [(k, explore.SHORT_DISTANCES[k]) for k in explore.MDS_DISTANCES],

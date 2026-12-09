@@ -9,6 +9,7 @@
     <p class="small text-secondary mb-0">Explore the expression of this job's samples. Every change redraws the plot; the address of this page keeps the settings, so you can bookmark or share a view.</p>
   </div>
   <div class="d-flex flex-wrap gap-2">
+    <a class="btn btn-outline-secondary" href="{{ back.get_absolute_url }}">← Back to {{ back_label }}</a>
     <button type="button" class="btn btn-outline-primary" data-download="png">PNG</button>
     <button type="button" class="btn btn-outline-primary" data-download="svg">SVG</button>
     <a class="btn btn-outline-primary" id="ex-tsv" href="#" download>Numbers as TSV</a>
@@ -28,12 +29,13 @@
         {% csrf_token %}
         <input type="hidden" name="form" value="1">
         <input type="hidden" name="view" value="{{ s.view }}">
+        {% if back != bench %}<input type="hidden" name="from" value="{{ back.slug }}">{% endif %}
 
         <fieldset>
           <legend class="explore-legend">Data</legend>
           <label class="form-label small" for="ex-table">Expression table</label>
           <select class="form-select form-select-sm" id="ex-table" name="table">
-            {% for key, label in tables %}<option value="{{ key }}"{% if key == s.table %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            {% for key, label, group in tables %}<option value="{{ key }}" data-group="{{ group }}"{% if key == s.table %} selected{% endif %}>{{ label }}</option>{% endfor %}
           </select>
           <details class="mt-2" id="ex-samples">
             <summary class="small"><span id="ex-samples-count">{% if all_selected %}All {{ parent.samples|length }} samples{% else %}{{ s.samples|length }} of {{ parent.samples|length }} samples{% endif %}</span> · choose</summary>
@@ -57,7 +59,7 @@
           <legend class="explore-legend">Rows</legend>
           <label class="form-label small" for="ex-rows">Show</label>
           <select class="form-select form-select-sm" id="ex-rows" name="rows">
-            <option value="top"{% if s.rows == 'top' %} selected{% endif %}>The most variable microRNAs</option>
+            <option value="top"{% if s.rows == 'top' %} selected{% endif %}>The most variable rows</option>
             <option value="de"{% if s.rows == 'de' %} selected{% endif %}{% if not de_sources %} disabled{% endif %}>Differentially expressed (sRNAde){% if not de_sources %}: no sRNAde job yet{% endif %}</option>
             <option value="list"{% if s.rows == 'list' %} selected{% endif %}>My own list</option>
           </select>
@@ -69,13 +71,14 @@
             <div class="form-text">Ranked by the variance of log2(RPM + 1) in the selected samples.</div>
           </div>
           <div data-rows="de" class="mt-2">
+            <p class="form-text mt-0" id="ex-de-none" hidden>No sRNAde result for this table. Run sRNAde with this RNA type, or choose another table.</p>
             <label class="form-label small" for="ex-de">sRNAde result</label>
             <select class="form-select form-select-sm" id="ex-de" name="de">
-              {% for d in de_sources %}<option value="{{ d.key }}"{% if d.key == s.de %} selected{% endif %}>{{ d.job }} · {{ d.label }}</option>{% endfor %}
+              {% for d in de_sources %}<option value="{{ d.key }}" data-group="{{ d.group }}"{% if d.key == s.de %} selected{% endif %}>{{ d.job }} · {{ d.label }}</option>{% endfor %}
             </select>
           </div>
           <div data-rows="list" class="mt-2">
-            <label class="form-label small" for="ex-names">microRNA names, one per line</label>
+            <label class="form-label small" for="ex-names">Names, one per line (as in the table)</label>
             <textarea class="form-control form-control-sm font-monospace" id="ex-names" name="names" rows="6">{{ names_text }}</textarea>
             <button type="button" class="btn btn-sm btn-outline-primary mt-2" data-apply>Show these</button>
           </div>
@@ -97,7 +100,7 @@
         <fieldset data-for="heatmap">
           <legend class="explore-legend">Clustering</legend>
           <div class="explore-box">
-            <div class="form-check"><input class="form-check-input" type="checkbox" id="ex-cr" name="cluster_rows"{% if s.cluster_rows %} checked{% endif %}><label class="form-check-label small fw-semibold" for="ex-cr">Cluster microRNAs</label></div>
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="ex-cr" name="cluster_rows"{% if s.cluster_rows %} checked{% endif %}><label class="form-check-label small fw-semibold" for="ex-cr">Cluster rows</label></div>
             <div class="row g-2 mt-1">
               <div class="col-6"><label class="form-label small mb-1" for="ex-rd">Distance</label>
                 <select class="form-select form-select-sm" id="ex-rd" name="row_dist" data-ward="ex-rl">{% for k, label in distances.items %}<option value="{{ k }}"{% if k == s.row_dist %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
@@ -138,11 +141,11 @@
             <select class="form-select form-select-sm" id="ex-md" name="mds_dist">{% for k, label in mds_distances %}<option value="{{ k }}"{% if k == s.mds_dist %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
             <div class="form-text">Classical (metric) MDS. With Euclidean distance it gives the same picture as PCA.</div>
           </div>
-          <label class="form-label small mt-2" for="ex-pn">microRNAs used</label>
+          <label class="form-label small mt-2" for="ex-pn">Rows used</label>
           <select class="form-select form-select-sm" id="ex-pn" name="pca_n">
             {% for k in feature_counts %}<option value="{{ k }}"{% if k == s.pca_n %} selected{% endif %}>{% if k %}the {{ k }} most variable{% else %}all{% endif %}</option>{% endfor %}
           </select>
-          <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="ex-sc" name="scale"{% if s.scale %} checked{% endif %}><label class="form-check-label small" for="ex-sc">Scale each microRNA to unit variance</label></div>
+          <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="ex-sc" name="scale"{% if s.scale %} checked{% endif %}><label class="form-check-label small" for="ex-sc">Scale each row to unit variance</label></div>
           <div class="row g-2 mt-1">
             <div class="col-6"><label class="form-label small mb-1" for="ex-px">x axis</label><select class="form-select form-select-sm" id="ex-px" name="px" data-client></select></div>
             <div class="col-6"><label class="form-label small mb-1" for="ex-py">y axis</label><select class="form-select form-select-sm" id="ex-py" name="py" data-client></select></div>
@@ -168,7 +171,7 @@
             <input type="radio" class="btn-check" name="corr_method" id="ex-pear" value="pearson"{% if s.corr_method == 'pearson' %} checked{% endif %}><label class="btn btn-outline-primary btn-sm" for="ex-pear">Pearson</label>
             <input type="radio" class="btn-check" name="corr_method" id="ex-spear" value="spearman"{% if s.corr_method == 'spearman' %} checked{% endif %}><label class="btn btn-outline-primary btn-sm" for="ex-spear">Spearman</label>
           </div>
-          <label class="form-label small mt-2" for="ex-cn">microRNAs used</label>
+          <label class="form-label small mt-2" for="ex-cn">Rows used</label>
           <select class="form-select form-select-sm" id="ex-cn" name="corr_n">
             {% for k in feature_counts %}<option value="{{ k }}"{% if k == s.corr_n %} selected{% endif %}>{% if k %}the {{ k }} most variable{% else %}all{% endif %}</option>{% endfor %}
           </select>
@@ -222,6 +225,51 @@
       </div>
       <p class="small text-secondary mb-0" id="ex-similar-note"></p>
     </div></section>
+    <details class="card explore-methods" id="ex-methods">
+      <summary class="card-body py-2 fw-semibold">How the plots are made</summary>
+      <div class="card-body pt-0 small">
+        <h3 class="h6 mt-1">Data</h3>
+        <ul>
+          <li><strong>microRNAs</strong>: the job's microRNA tables. RPM (reads in analysis) is the adjusted read
+            count per million reads that passed preprocessing; RPM (microRNA reads) is per million reads assigned to
+            microRNAs. Adjusted read count: a read that maps equally well to several microRNAs is shared out between them.</li>
+          <li><strong>tRNAs and other RNAs</strong>: one table per library of sRNAbench (for example nuclear tRNAs,
+            small non-coding RNAs, piRNAs). Reads on the sense strand; reads that map to several references of the
+            library are shared out between them; RPM per million reads in analysis. Identical tRNA genes receive the
+            same value, so they appear as identical rows.</li>
+          <li>Only the selected samples are used. Rows without reads in any of them are left out.</li>
+        </ul>
+        <h3 class="h6">Most variable rows</h3>
+        <p>Each row's variance of log2(RPM + 1) over the selected samples; the rows with the highest variance are
+          used. The logarithm keeps a few very abundant rows from dominating, but rows with few reads can still vary
+          a lot by chance.</p>
+        <h3 class="h6">Heatmap</h3>
+        <ul>
+          <li>Colours: z-score per row (log2(RPM + 1) minus the row mean, divided by the row standard deviation,
+            clipped at ±3), log2(RPM + 1), or RPM.</li>
+          <li>Clustering: agglomerative hierarchical clustering (SciPy) on the values shown, separately for rows
+            and samples, with the chosen distance and linkage. Euclidean and Manhattan distances compare levels;
+            correlation distances (1 − Pearson r, 1 − Spearman ρ) and cosine distance compare profiles, whatever
+            the level. Linkage: complete = farthest members, average = mean distance, single = nearest members,
+            Ward = smallest increase of the within-cluster variance (Euclidean only).</li>
+        </ul>
+        <h3 class="h6">PCA and MDS</h3>
+        <ul>
+          <li>PCA: log2(RPM + 1) of the chosen rows, centred per row (and scaled to unit variance if ticked),
+            singular value decomposition. Percentages are the share of the total variance; loadings show which rows
+            drive a component.</li>
+          <li>MDS: classical (metric) multidimensional scaling, also called principal coordinates, of the distances
+            between samples. With Euclidean distance it gives the same picture as PCA.</li>
+        </ul>
+        <h3 class="h6">Sample correlation</h3>
+        <p class="mb-2">Pearson or Spearman correlation between samples on log2(RPM + 1); samples clustered with average
+          linkage on 1 − r. "Least similar samples": each sample's mean correlation with the other samples of its
+          group. A sample is flagged when it is more than 3 × MAD (median absolute deviation) and more than 0.01
+          below its group's median, in groups of three or more samples.</p>
+        <p class="mb-0 text-secondary">Computed on the server with NumPy and SciPy for each change; drawn with Plotly.
+          "Numbers as TSV" downloads the values behind the current plot.</p>
+      </div>
+    </details>
   </div>
 </div>
 {{ config|json_script:"explore-config" }}

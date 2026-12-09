@@ -81,3 +81,5 @@ table.sortable th[data-dir="desc"]::after { content: " ▼"; font-size: .7em; }
 .explore-scalebox { display: inline-flex; flex-direction: column; gap: 2px; }
 .explore-ticks { display: flex; justify-content: space-between; width: 12rem; font-size: .72rem; color: #3b444d; }
 .explore-load { display: inline-block; height: .6rem; border-radius: 2px; vertical-align: middle; }
+.explore-methods > summary { cursor: pointer; list-style-position: inside; }
+.explore-methods h3 { margin-top: .75rem; }

@@ -12,6 +12,7 @@
         <select class="form-select" id="de-method"></select></div>
       <p class="small text-secondary mb-1">Significant: FDR &lt; {{ de.fdr }} and |log2 fold change| ≥ {{ de.log2fc }}.</p>
     </div>
+    <p class="small text-secondary mt-2 mb-0" id="de-hits" hidden></p>
     <div class="alert alert-warning mt-3 mb-0" id="de-nostats" hidden>A group of this comparison has a single sample, so
       sRNAde gives fold changes only (no p-values). Add replicates for a statistical test.</div>
     <div class="kv-tiles mt-3" id="de-tiles"></div>

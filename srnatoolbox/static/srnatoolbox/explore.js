@@ -37,7 +37,7 @@
 
   function layout(extra) {
     return Object.assign({font: FONT, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-      margin: {l: 55, r: 10, t: 10, b: 45}, hoverlabel: {font: FONT}, showlegend: false}, extra);
+      margin: {l: 55, r: 10, t: 10, b: 45}, hoverlabel: {bgcolor: "#ffffff", bordercolor: "#c9ced4", font: FONT}, showlegend: false}, extra);
   }
   function view() { return form.elements.view.value; }
   function checked(name) { const el = form.elements[name]; return !!(el && el.checked); }
@@ -64,6 +64,19 @@
       b.classList.toggle("active", b.dataset.view === v);
       b.setAttribute("aria-selected", b.dataset.view === v ? "true" : "false");
     });
+    // sRNAde results fit only the table with the same rows
+    const tableOpt = form.elements.table.selectedOptions[0];
+    const group = tableOpt ? tableOpt.dataset.group : "mirna";
+    const deSel = form.elements.de;
+    let deCount = 0;
+    if (deSel) {
+      [...deSel.options].forEach((o) => { const fits = o.dataset.group === group; o.hidden = !fits; o.disabled = !fits; if (fits) deCount++; });
+      if (deSel.selectedOptions[0] && deSel.selectedOptions[0].disabled) {
+        const firstFit = [...deSel.options].find((o) => !o.disabled);
+        deSel.value = firstFit ? firstFit.value : "";
+      }
+    }
+    $("ex-de-none").hidden = deCount > 0;
     const rows = value("rows");
     document.querySelectorAll("[data-rows]").forEach((el) => { el.hidden = el.dataset.rows !== rows; });
     document.querySelectorAll("[data-method]").forEach((el) => { el.hidden = el.dataset.method !== value("method"); });
@@ -211,7 +224,7 @@
     // colours
     let z = d.z, zmin, zmax, scale, title, ticks;
     if (d.values === "z") {
-      zmin = -3; zmax = 3; scale = DIVERGING; title = "z-score per microRNA"; ticks = ["−3", "0", "+3"];
+      zmin = -3; zmax = 3; scale = DIVERGING; title = `z-score per ${d.noun}`; ticks = ["−3", "0", "+3"];
     } else if (d.values === "log") {
       const all = z.flat().filter((v) => v !== null);
       zmin = Math.min(...all); zmax = Math.max(...all); scale = SEQUENTIAL; title = "log2(RPM + 1)";
@@ -335,7 +348,7 @@
     // loadings
     const box = $("ex-loadings");
     if (d.method_name !== "pca") {
-      box.innerHTML = '<h2 class="h6 mb-1">Loadings</h2><p class="small text-secondary mb-0">MDS places samples from their distances only, so it has no loadings. Switch to PCA to see which microRNAs drive the axes, or use the heatmap.</p>';
+      box.innerHTML = `<h2 class="h6 mb-1">Loadings</h2><p class="small text-secondary mb-0">MDS places samples from their distances only, so it has no loadings. Switch to PCA to see which ${esc(d.noun)}s drive the axes, or use the heatmap.</p>`;
       return;
     }
     const tables = [cx, cy].filter((c, i, a) => a.indexOf(c) === i).map((c) => {
@@ -346,7 +359,7 @@
           `<td style="width:90px"><span class="explore-load" style="width:${Math.max(2, Math.round(80 * Math.abs(r[1]) / max))}px;background:${r[1] >= 0 ? "#e34948" : "#2a78d6"}"></span></td></tr>`).join("") +
         "</tbody></table>";
     });
-    box.innerHTML = '<h2 class="h6 mb-1">microRNAs behind the axes</h2><p class="small text-secondary mb-0">The largest loadings of the components on the axes.</p>' + tables.join("");
+    box.innerHTML = `<h2 class="h6 mb-1">${esc(d.noun)}s behind the axes</h2><p class="small text-secondary mb-0">The largest loadings of the components on the axes.</p>` + tables.join("");
   }
   const SHAPE_TEXT = {"circle": "●", "triangle-up": "▲", "square": "■", "diamond": "◆", "x": "✕", "cross": "✚", "star": "★",
     "hexagon": "⬢", "pentagon": "⬟", "triangle-down": "▼"};

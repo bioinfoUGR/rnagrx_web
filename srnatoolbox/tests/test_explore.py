@@ -7,6 +7,7 @@ from django.urls import reverse
 
 from jobs.models import Job
 from srnatoolbox import explore
+from srnatoolbox.summary import job_path, results_json
 
 from .test_srnabench import DB
 from . import test_srnade
@@ -180,6 +181,53 @@ class ExploreTests(TestCase):
         self.assertContains(self.client.get(self.page_url()), sources[0]["key"])
         self.assertContains(self.client.get(de_job.get_absolute_url()), 'id="heatmap-custom"')
         self.assertContains(self.client.get(self.form_url()), self.page_url() + "?view=pca")
+
+    def test_library_tables(self):
+        write_matrix(self.bench)
+        # several tRNAs per sample, more in group A for tRNA-Gly; C1 has an empty file
+        for i, name in enumerate(SAMPLES):
+            res = results_json(self.bench.directory(), name)
+            path = job_path(self.bench.directory(), res["trna"]["tRNA"]["files"]["senseMA"]["name"])
+            if name == "C1":
+                path.write_text("")
+                continue
+            gly = 900 if name.startswith("A") else 100
+            path.write_text("name\tUR\tRC\tRCadj\tRPM_lib_adj\tRPM_total_adj\n"
+                            f"tRNA-Gly\t2\t20\t20\t1\t{gly + i}\ntRNA-Glu\t2\t20\t20\t1\t{300 - 10 * i}\n"
+                            f"tRNA-Asp\t1\t5\t5\t1\t{50 + 7 * i}\n")
+        tables = explore.available_tables(self.bench)
+        self.assertIn(("trna:tRNA", "tRNAs · tRNA"), tables)
+        self.assertNotIn("libs:ncRNA", dict(tables))  # no expression file
+        r = self.client.get(self.page_url())
+        self.assertContains(r, 'value="trna:tRNA" data-group="trna:tRNA"')
+        d = self.data(table="trna:tRNA", n="10").json()
+        self.assertEqual(sorted(d["rows"]), ["tRNA-Asp", "tRNA-Glu", "tRNA-Gly"])
+        self.assertEqual(d["noun"], "tRNA")
+        self.assertIn("most variable tRNAs", d["title"])
+        gly = d["rows"].index("tRNA-Gly")
+        self.assertEqual(d["rpm"][gly][d["samples"].index("C1")], 0)
+        # cached in the job directory; a second request reads the cache
+        cache = self.bench.directory() / explore.CACHE_DIR / "trna__tRNA.tsv"
+        self.assertTrue(cache.is_file())
+        with mock.patch.object(explore, "_sample_library_column", side_effect=AssertionError):
+            self.assertEqual(self.data(table="trna:tRNA", view="pca").status_code, 200)
+        # a reference name that is not offered, or a path outside the sample folder, is not read
+        self.assertEqual(self.data(table="trna:../../x").json()["noun"], "microRNA")  # unknown: default table
+        res = results_json(self.bench.directory(), "A1")
+        res["trna"]["tRNA"]["files"]["senseMA"]["name"] = "/etc/hostname"
+        (self.bench.directory() / "bench" / "A1" / "results.json").write_text(json.dumps(res))
+        self.assertTrue(explore._sample_library_column(self.bench, "A1", "trna", "tRNA").empty)
+
+    def test_back_link(self):
+        write_matrix(self.bench)
+        r = self.client.get(self.page_url())
+        self.assertContains(r, f"Back to sRNAbench job {self.bench.slug}")
+        de = Job.objects.create(app="srnatoolbox", tool="srnade", parent=self.bench)
+        r = self.client.get(self.page_url(), {"from": de.slug})
+        self.assertContains(r, f"Back to sRNAde job {de.slug}")
+        self.assertContains(r, f'name="from" value="{de.slug}"')
+        other = Job.objects.create(app="srnatoolbox", tool="srnade")
+        self.assertContains(self.client.get(self.page_url(), {"from": other.slug}), "Back to sRNAbench job")
 
 
 class ParseTests(TestCase):

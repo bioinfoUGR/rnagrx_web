@@ -17,7 +17,7 @@
 
   function layout(extra) {
     return Object.assign({font: FONT, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-      margin: {l: 55, r: 10, t: 10, b: 45}, hoverlabel: {font: FONT}}, extra);
+      margin: {l: 55, r: 10, t: 10, b: 45}, hoverlabel: {bgcolor: "#ffffff", bordercolor: "#c9ced4", font: FONT}}, extra);
   }
 
   function init() {
@@ -32,12 +32,36 @@
     const multiRef = new Set(de.comparisons.map((c) => c.library + c.reference + c.strand)).size > 1;
     const multiCount = new Set(de.comparisons.map((c) => c.count_type)).size > 1;
 
+    // significant references of a comparison: the most any tested method finds (-1: no test possible)
+    function tested(c) { return c.analyses.map((id) => byId[id]).filter((a) => a && a.stats); }
+    function significant(c) {
+      const t = tested(c);
+      return t.length ? Math.max(...t.map((a) => a.up + a.down)) : -1;
+    }
+    function significantText(c) {
+      const t = tested(c);
+      if (!t.length) return "no test";
+      if (t.length === 1) return `${t[0].up + t[0].down} significant`;
+      const best = t.reduce((x, y) => (y.up + y.down > x.up + x.down ? y : x));
+      return `${c.consensus_up.length + c.consensus_down.length} with all methods, up to ${best.up + best.down} (${best.method})`;
+    }
+
     de.comparisons.forEach((c, i) => {
       const extra = [LIB[c.library] || c.library];
       if (multiRef) extra.push(c.reference_label + (c.strand ? ` (${c.strand})` : ""));
       if (multiCount) extra.push(COUNT[c.count_type] || c.count_type);
-      select.add(new Option(`${c.a} vs ${c.b} · ${extra.join(" · ")}`, String(i)));
+      select.add(new Option(`${c.a} vs ${c.b} · ${extra.join(" · ")} · ${significantText(c)}`, String(i)));
     });
+    // open the first comparison with significant results, and say how many comparisons have any
+    const withHits = de.comparisons.filter((c) => significant(c) > 0).length;
+    const first = de.comparisons.findIndex((c) => significant(c) > 0);
+    if (first > 0) select.value = String(first);
+    const hits = document.getElementById("de-hits");
+    if (hits && de.comparisons.length > 1) {
+      hits.textContent = withHits ? `${withHits} of ${de.comparisons.length} comparisons have significant results; the number is in the list.`
+        : `None of the ${de.comparisons.length} comparisons has significant results.`;
+      hits.hidden = false;
+    }
 
     function comparison() { return de.comparisons[Number(select.value)]; }
 
@@ -94,7 +118,7 @@
       const withStats = c.analyses.filter((id) => byId[id].stats);
       const which = withStats.length > 1 ? "consensus" : (withStats.length ? byId[withStats[0]].method : "");
       link.hidden = c.library !== "mirna" || !which;
-      const p = new URLSearchParams({view: "heatmap", rows: "de", de: `${link.dataset.job}:${Number(select.value)}:${which}`});
+      const p = new URLSearchParams({view: "heatmap", rows: "de", de: `${link.dataset.job}:${Number(select.value)}:${which}`, from: link.dataset.job});
       de.samples.forEach((s) => p.append("s", s.name));
       link.href = `${link.dataset.base}?${p}`;
     }

@@ -17,7 +17,7 @@ from jobs.views import job_view as generic_job_view
 from jobs.views import log_tail, remember_job, status_context
 
 from . import species as species_index
-from .forms import (COPYABLE, KITS, LIBS_ASSIGNMENTS, MIRNA_LABELS, PROFILING_HELP, PROTOCOL_LABELS, SrnabenchForm,
+from .forms import (COPYABLE, DEFAULTS, KITS, LIBS_ASSIGNMENTS, MIRNA_ALIGN_HELP, MIRNA_LABELS, PROFILING_HELP, PROTOCOL_LABELS, SrnabenchForm,
                     umi_text)
 from .runners import BENCH_DIR, input_file
 from .summary import add_spread, load_summary, profiling_used, progress, sample_report
@@ -100,7 +100,8 @@ def srnabench_view(request):
         "species": species_index.get(key), "previous": previous, "copied": form.initial.get("from_job"),
         "n_genome": n_genome, "n_mirna_only": n_mirna_only, "max_samples": settings.SRNABENCH_MAX_SAMPLES,
         "max_age_days": settings.JOB_MAX_AGE_DAYS, "mirna_labels": MIRNA_LABELS, "kits": KITS,
-        "profiling_help": PROFILING_HELP})
+        "profiling_help": PROFILING_HELP, "align_help": MIRNA_ALIGN_HELP,
+        "align_default": DEFAULTS["mirna_align_type"]})
 
 
 def _create_job(form, ds: Dataset, samples) -> Job:
@@ -171,6 +172,10 @@ def settings_rows(job: Job, used: dict | None = None) -> list[tuple[str, str]]:
             ("Adapter", f"{p.get('adapter_mm')} mismatches, at least {p.get('min_adapter_length')} nt"),
             ("Low-complexity filter", "on" if p.get("low_complexity", True) else "off"),
             ("Seed expression", "yes" if p.get("seed_expression") else "no")]
+    if p.get("mirna_align") == "v":
+        rows.append(("microRNA alignment", "end-to-end (bowtie -v)"))
+    elif p.get("mirna_align") == "n":
+        rows.append(("microRNA alignment", f"seed (bowtie -n, {p.get('mirna_seed') or DEFAULTS['mirna_seed_length']} nt)"))
     for key, label in (("libs_file", "Additional references"), ("spikes_file", "Spike-ins")):
         if p.get(key):
             rows.append((label, p[key]))

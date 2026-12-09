@@ -43,6 +43,24 @@ def load_kits() -> dict[str, dict]:
 
 
 KITS = load_kits()
+
+
+def load_defaults() -> dict:
+    try:
+        return json.loads(PROTOCOL_FILE.read_text()).get("defaults") or {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+# the installed srnatoolbox_py's defaults (protocols.json); the values after them only if it does not say
+DEFAULTS = {"mirna_align_type": "n", "mirna_seed_length": 20, **load_defaults()}
+MIRNA_ALIGN = [("n", "Seed alignment (bowtie -n)"), ("v", "End-to-end alignment (bowtie -v)")]
+MIRNA_ALIGN_HELP = {
+    "n": "Mismatches are counted only in the seed (the first nucleotides of the read). Reads with non-templated "
+         "nucleotides added at the 3′ end still map, so they are counted for their microRNA and appear as isomiRs.",
+    "v": "The whole read must match with at most the allowed mismatches. Reads with a 3′ tail of 2 or more added "
+         "nucleotides do not map: they are lost for the microRNA counts and missing from the isomiR files.",
+}
 PROTOCOLS = ([("guess", "Detect from the reads (recommended)")]
              + [(k, KIT_LABELS.get(k, KITS[k].get("protocol_name", k))) for k in KIT_LABELS if k in KITS]
              + [(k, v.get("protocol_name", k)) for k, v in sorted(KITS.items()) if k not in KIT_LABELS]
@@ -73,7 +91,7 @@ ADAPTER_RE = re.compile(r"^[ACGTN]{6,60}$")
 # parameters of earlier jobs that can be copied into a new form ("start from the settings of a job")
 COPYABLE = ["species", "mirdb", "protocol", "adapter", "random_5p", "random_3p", "umi", "umi_length", "min_len", "max_len",
             "min_rc", "mm", "adapter_mm", "min_adapter_length", "low_complexity", "seed_expression",
-            "profiling", "libs_assignment", "keep_genome_better"]
+            "profiling", "libs_assignment", "keep_genome_better", "mirna_align", "mirna_seed"]
 PROFILING = [("genome", "Genome-aided (recommended)"), ("library", "Libraries only")]
 PROFILING_HELP = {"genome": "Reads are also mapped to the genome: gives the genome mapping rate, and library hits "
                             "the genome explains better are not counted. About 1.5 times the run time.",
@@ -129,6 +147,9 @@ class SrnabenchForm(forms.Form):
                   "always keep the database order.")
     keep_genome_better = forms.BooleanField(
         label="Keep library reads that the genome explains better (genome-aided only)", required=False)
+    mirna_align = forms.ChoiceField(label="How reads are aligned to microRNAs", choices=MIRNA_ALIGN, required=False,
+                                    initial=DEFAULTS["mirna_align_type"], widget=forms.RadioSelect)
+    mirna_seed = _num("Seed length (nt)", DEFAULTS["mirna_seed_length"], 10, 32, required=False)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -166,6 +187,8 @@ class SrnabenchForm(forms.Form):
                 self.add_error("umi_length", "Give the UMI length.")
         data["profiling"] = data.get("profiling") or "genome"
         data["libs_assignment"] = data.get("libs_assignment") or "best"
+        data["mirna_align"] = data.get("mirna_align") or DEFAULTS["mirna_align_type"]
+        data["mirna_seed"] = data.get("mirna_seed") or DEFAULTS["mirna_seed_length"]
         if sp is not None and not sp.genome_index:
             data["profiling"] = "library"  # no genome (index): sRNAbench would fall back anyway
         if data.get("max_len") and data.get("min_len") and data["max_len"] < data["min_len"]:

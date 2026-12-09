@@ -1,7 +1,7 @@
 """Write srnatoolbox/protocols.json from the installed srnatoolbox_py (run after updating it on the server).
 
 The web site runs in its own Python environment and cannot import srnatoolbox_py, so the protocol table of
-sRNAbench (adapters, random bases, UMI designs, synonyms) is dumped by the conda env's Python into a JSON file
+sRNAbench (adapters, random bases, UMI designs, synonyms) and some defaults (microRNA alignment) are dumped by the conda env's Python into a JSON file
 that the sRNAbench form reads.
 """
 import json
@@ -16,8 +16,11 @@ DUMP = """
 import json
 from srnatoolbox.core.defaults import defaults_bench as d
 keys = ("adapter_sequence", "adapter_R2", "protocol_name", "random_5p", "random_3p", "umi_design")
+defaults = {"mirna_align_type": getattr(d, "MIRNA_BOWTIE_ALIGN_TYPE", "n"),
+            "mirna_seed_length": getattr(d, "MIRNA_BOWTIE_SEED_LENGTH", 20)}
 print(json.dumps({"protocols": {k: {x: v[x] for x in keys if x in v} for k, v in d.PROTOCOLS.items()},
-                  "synonyms": d.synon, "choices": list(d.PROTOCOL_CHOICES)}, indent=1, sort_keys=True))
+                  "synonyms": d.synon, "choices": list(d.PROTOCOL_CHOICES), "defaults": defaults},
+                 indent=1, sort_keys=True))
 """
 
 

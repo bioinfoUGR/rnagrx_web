@@ -134,6 +134,19 @@
         </div>
         {% include "srnatoolbox/_field.html" with f=form.libs_assignment col="col-lg-6" %}
         <div class="col-lg-6 align-self-center">{% include "srnatoolbox/_field.html" with f=form.keep_genome_better col="" %}</div>
+        <fieldset class="col-lg-9" id="mirna-align">
+          <legend class="form-label small fw-semibold mb-1">{{ form.mirna_align.label }}</legend>
+          {% for radio in form.mirna_align %}
+          <div class="form-check">
+            <input class="form-check-input" type="radio" name="{{ radio.data.name }}" id="{{ radio.id_for_label }}" value="{{ radio.data.value }}" {% if radio.data.selected %}checked{% endif %}>
+            <label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}{% if radio.data.value == align_default %} · default{% endif %}
+              <span class="d-block small text-secondary">{% if radio.data.value == "n" %}{{ align_help.n }}{% else %}{{ align_help.v }}{% endif %}</span></label>
+          </div>
+          {% endfor %}
+          {% for e in form.mirna_align.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+          <p class="form-text mb-0">The choice changes microRNA counts and isomiR results: do not compare jobs run with different modes directly. Other libraries are always aligned end to end.</p>
+        </fieldset>
+        {% include "srnatoolbox/_field.html" with f=form.mirna_seed col="col-6 col-lg-3" %}
       </div>
       <p class="form-text">Other options keep the defaults of the sRNAbench command-line tool.</p>
     </details>

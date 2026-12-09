@@ -119,6 +119,15 @@ def _protocol(res: dict) -> str:
     return str((res.get("parameters") or {}).get("protocol") or "")
 
 
+def db_size(res: dict) -> int | None:
+    """Mature microRNAs of the species in the reference(s) sRNAbench used (results.json
+    mirna.<db>.reference.mature_count, srnatoolbox_py 2026-12 on); None when a reference does not say."""
+    sizes = [((m or {}).get("reference") or {}).get("mature_count") for m in (res.get("mirna") or {}).values()]
+    if not sizes or any(not isinstance(x, int) or x <= 0 for x in sizes):
+        return None
+    return sum(sizes)
+
+
 def sample_stats(directory: Path, name: str, res: dict) -> dict:
     pre = res.get("preproc") or {}
     reads = _num(res.get("rc"))
@@ -126,6 +135,7 @@ def sample_stats(directory: Path, name: str, res: dict) -> dict:
     trna_reads = sum(_num(t.get("rcadj")) for t in (res.get("trna") or {}).values())
     table = mirna_table(directory, res)
     detected = int((table["RC"] > 0).groupby(level=0).any().sum()) if table is not None and "RC" in table else 0
+    size = db_size(res)
     return {
         "name": name, "protocol": _protocol(res),
         "raw": _num(pre.get("raw_reads")), "adapter_dimers": _num(pre.get("adapter_dimer_reads")),
@@ -135,7 +145,8 @@ def sample_stats(directory: Path, name: str, res: dict) -> dict:
                                                     "adapter_filtered_reads", "non_concordant_reads")),
         "reads": reads, "unique": _num(res.get("ur")),
         "mirna_reads": mirna_reads, "mirna_pct": round(100 * mirna_reads / reads, 2) if reads else 0.0,
-        "trna_reads": trna_reads, "mirnas": detected,
+        "trna_reads": trna_reads, "mirnas": detected, "db_size": size,
+        "mirnas_pct": round(100 * detected / size, 1) if size else None,
         "classes": _classes(directory, res), "lengths": _lengths(directory, res),
         "preproc": [(label, _num(pre.get(key))) for key, label in PREPROC_STEPS if key in pre],
         "genome": _genome(res),
@@ -292,6 +303,14 @@ def build_summary(job, directory: Path, log) -> list[dict]:
                                 "detected": int((matrices["RC"].loc[mir] > 0).sum()) if "RC" in matrices else None})
     present = [c for c in CLASS_ORDER if any(c in s["classes"] for s in stats)]
     all_mirnas = int((matrices["RC"] > 0).any(axis=1).sum()) if "RC" in matrices else 0
+    in_every = int((matrices["RC"] > 0).all(axis=1).sum()) if "RC" in matrices else 0
+    sizes = {s["db_size"] for s in stats}
+    database = None
+    if len(sizes) == 1 and None not in sizes:  # the same reference for all samples
+        size = sizes.pop()
+        database = {"size": size, "any": all_mirnas, "any_pct": round(100 * all_mirnas / size, 1),
+                    "every": in_every, "every_pct": round(100 * in_every / size, 1),
+                    "median_pct": round(statistics.median(s["mirnas_pct"] for s in stats), 1)}
     total_raw = sum(s["raw"] for s in stats)
     total_reads = sum(s["reads"] for s in stats)
     summary = {
@@ -300,7 +319,7 @@ def build_summary(job, directory: Path, log) -> list[dict]:
                    "reads_pct": round(100 * total_reads / total_raw, 1) if total_raw else 0,
                    "mirna_pct": round(statistics.mean(s["mirna_pct"] for s in stats), 1),
                    "mirnas": all_mirnas, "protocols": sorted({s["protocol"] for s in stats if s["protocol"]}),
-                   "genome": any_genome, "profiling": profiling},
+                   "genome": any_genome, "profiling": profiling, "database": database},
     }
     (directory / SUMMARY).write_text(json.dumps(summary))
     return results

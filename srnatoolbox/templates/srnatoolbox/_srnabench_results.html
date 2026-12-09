@@ -3,7 +3,13 @@
   <div><strong>{{ summary.totals.raw|intword }}</strong><span>raw reads, all samples</span></div>
   <div><strong>{{ summary.totals.reads|intword }}</strong><span>reads in analysis ({{ summary.totals.reads_pct }} %)</span></div>
   <div><strong>{{ summary.totals.mirna_pct }} %</strong><span>of reads in analysis are microRNAs (mean)</span></div>
+  {% with db=summary.totals.database %}{% if db %}
+  <div><strong>{{ db.any|intcomma }} of {{ db.size|intcomma }} · {{ db.any_pct }} %</strong><span>microRNAs of the reference detected in any sample</span></div>
+  <div><strong>{{ db.median_pct }} %</strong><span>of the reference detected per sample (median)</span></div>
+  <div><strong>{{ db.every|intcomma }} · {{ db.every_pct }} %</strong><span>detected in every sample</span></div>
+  {% else %}
   <div><strong>{{ summary.totals.mirnas|intcomma }}</strong><span>microRNAs detected in any sample</span></div>
+  {% endif %}{% endwith %}
 </div>
 
 <ul class="nav nav-tabs mt-4" role="tablist">
@@ -40,7 +46,7 @@
             <td class="num" data-value="{{ s.pct.reads|default_if_none:'-1' }}" title="{{ s.reads|floatformat:'0g' }} reads">{% if s.pct.reads is not None %}{{ s.pct.reads|floatformat:1 }} %{% else %}–{% endif %}</td>
             <td class="num" data-value="{{ s.unique }}">{{ s.unique|floatformat:"0g" }}</td>
             <td class="num" data-value="{{ s.mirna_pct }}">{{ s.mirna_pct|floatformat:1 }} %</td>
-            <td class="num" data-value="{{ s.mirnas }}">{{ s.mirnas|intcomma }}</td>
+            <td class="num" data-value="{{ s.mirnas }}"{% if s.db_size %} title="of {{ s.db_size|intcomma }} microRNAs in the reference"{% endif %}>{{ s.mirnas|intcomma }}{% if s.mirnas_pct is not None %} <span class="text-secondary">· {{ s.mirnas_pct }} %</span>{% endif %}</td>
             {% if summary.totals.genome %}<td class="num" data-value="{{ s.genome.pct|default_if_none:'-1' }}">{% if s.genome %}{{ s.genome.pct|floatformat:1 }} %{% if s.genome.mapped_only %}<span class="text-secondary" title="The input held only mapped reads, so the genome rate is not informative."> *</span>{% endif %}{% else %}–{% endif %}</td>{% endif %}
             <td class="small">{{ s.flags|join:", " }}</td>
           </tr>

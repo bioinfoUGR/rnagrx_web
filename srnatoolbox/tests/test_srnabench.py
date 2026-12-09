@@ -76,7 +76,7 @@ def fake_srnabench(cmd, **kwargs):
                         "raw_reads": 1200.0, "adapter_dimer_reads": 100, "ultra_short_reads": 50,
                         "length_filtered_reads": 50, "reads": 1000.0, "unique_reads": 50,
                         "files": {"read_length": {"name": f"{rel}/stat/reads_length.tsv"}}},
-            "mirna": {"Hsa_mgdb": {"rcadj_mature": 150.0, "rcadj": 150.0,
+            "mirna": {"Hsa_mgdb": {"rcadj_mature": 150.0, "rcadj": 150.0, "reference": {"mature_count": 10},
                                    "files": {"mature_MA": {"name": f"{rel}/Hsa_mgdb.tsv"},
                                              "iso_annot": {"name": f"{rel}/Hsa_mgdb_annot.tsv"}},
                                    **({"templated_elsewhere": {"reads": 2, "rc": 3.0, "hairpins_not_in_genome": 1}}
@@ -224,6 +224,9 @@ class SrnabenchJobTests(TestCase):
         # preprocessing as % of the raw reads (1200): dimers 100, in analysis 1000; counts on hover
         self.assertContains(page, 'title="100 reads">8.3 %</td>')
         self.assertContains(page, 'title="1,000 reads">83.3 %</td>')
+        # 2 of the 10 microRNAs of the reference in every sample
+        self.assertContains(page, "2 of 10 · 20.0 %")
+        self.assertContains(page, '<span class="text-secondary">· 20.0 %</span>')
         # top microRNAs with min / quartiles / max; summaries written before get them from the RPM matrix
         self.assertContains(page, '<th class="num" data-sort="num">Median</th>')
         path = job.directory() / "summary.json"
@@ -351,6 +354,8 @@ class SrnabenchJobTests(TestCase):
         r = self.client.get(job2.get_absolute_url())
         self.assertContains(r, "libraries only · one library after the other")
         self.assertNotContains(r, ">Genome</th>")
+        self.assertContains(r, "seed (bowtie -n, 20 nt)")  # the default when the form does not send it
+
         r = self.client.get(reverse("srnatoolbox:job_sample", args=[job2.slug, "CTL_1"]))
         self.assertNotContains(r, 'id="templated-line"')  # not checked without genome mapping
         _, run = self.post(keep_genome_better="on")
@@ -363,6 +368,22 @@ class SrnabenchJobTests(TestCase):
         r = self.client.get(self.url(), {"dataset": self.ds.slug, "s": self.ids, "from": job2.slug})
         self.assertContains(r, 'value="library" checked')
         self.assertContains(r, 'value="sequential" selected')
+
+    def test_mirna_align(self):
+        _, run = self.post()
+        cmd = [str(c) for c in run.call_args_list[-1].args[0]]
+        self.assertEqual(cmd[cmd.index("--mirna_align_type_bowtie") + 1], "n")
+        self.assertEqual(cmd[cmd.index("--mirna_align_seed_length") + 1], "20")
+        _, run = self.post(mirna_align="v", mirna_seed=18)
+        cmd = [str(c) for c in run.call_args_list[-1].args[0]]
+        self.assertEqual(cmd[cmd.index("--mirna_align_type_bowtie") + 1], "v")
+        self.assertNotIn("--mirna_align_seed_length", cmd)
+        job = Job.objects.latest("id")
+        self.assertContains(self.client.get(job.get_absolute_url()), "end-to-end (bowtie -v)")
+        page = self.client.get(reverse("srnatoolbox:tool", args=["srnabench"]) + f"?dataset={self.ds.slug}")
+        self.assertContains(page, "Seed alignment (bowtie -n) · default")
+        r, _ = self.post(mirna_align="x")
+        self.assertContains(r, "Select a valid choice")
 
     def test_profiling_text(self):
         from srnatoolbox.views_bench import profiling_text

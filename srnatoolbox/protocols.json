@@ -36,6 +36,10 @@
   "i2",
   "n"
  ],
+ "defaults": {
+  "mirna_align_type": "n",
+  "mirna_seed_length": 20
+ },
  "protocols": {
   "BGI": {
    "adapter_R2": "AAGTCGGATCGTAGCCATGCTGAGGG",

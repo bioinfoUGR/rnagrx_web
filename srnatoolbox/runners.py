@@ -99,6 +99,10 @@ def srnabench_command(job, directory: Path, log, env) -> list:
     cmd += ["--profiling_mode", p.get("profiling", "genome"), "--libs_assignment", p.get("libs_assignment", "best")]
     if p.get("keep_genome_better") and p.get("profiling", "genome") == "genome":
         cmd.append("--no_genome_check")
+    if p.get("mirna_align") in ("n", "v"):  # jobs from before the option: the CLI default
+        cmd += ["--mirna_align_type_bowtie", p["mirna_align"]]
+        if p["mirna_align"] == "n" and p.get("mirna_seed"):
+            cmd += ["--mirna_align_seed_length", str(int(p["mirna_seed"]))]
     return cmd
 
 

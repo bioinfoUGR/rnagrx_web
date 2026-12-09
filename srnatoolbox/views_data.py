@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from jobs.datasets import (DatasetError, active_jobs, add_column, add_links, create_dataset, delete_dataset,
-                           edit_cells, progress_bytes, ready_bytes, remove_column, remove_samples, sample_rows)
+                           cancel_transfer, edit_cells, progress_bytes, ready_bytes, remove_column, remove_samples, sample_rows)
 from jobs.models import DataFile, Dataset, Job, Upload
 from jobs.samplesheet import FORMATS, SheetError, apply, drop_pending, export, load_pending, parse, plan, \
     save_pending
@@ -92,7 +92,9 @@ def dataset_view(request, slug):
 def _transfers_context(request, ds: Dataset) -> dict:
     active = []
     for df in ds.files.filter(status__in=[DataFile.TRANSFERRING, DataFile.UNPACKING]):
-        active.append({"df": df, "done": progress_bytes(df)})
+        done = progress_bytes(df)
+        pct = min(99, int(100 * done / df.size)) if df.status == DataFile.TRANSFERRING and df.size else None
+        active.append({"df": df, "done": done, "pct": pct})
     stale_before = timezone.now() - timedelta(seconds=STALE_UPLOAD_SECONDS)
     uploads = []
     for u in ds.uploads.filter(status=Upload.UPLOADING):
@@ -122,6 +124,15 @@ def dataset_links(request, slug):
     ctx = _transfers_context(request, ds)
     return render(request, "srnatoolbox/_dataset_transfers.html", {"ds": ds, "link_errors": errors,
                                                                   "links_added": len(files), **ctx})
+
+
+@require_POST
+def dataset_transfer_cancel(request, slug, file_id):
+    ds = _live(slug)
+    df = ds.files.filter(pk=file_id).first()
+    if df is not None:
+        cancel_transfer(df)
+    return render(request, "srnatoolbox/_dataset_transfers.html", {"ds": ds, **_transfers_context(request, ds)})
 
 
 @require_POST

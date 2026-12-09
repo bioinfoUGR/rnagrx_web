@@ -43,6 +43,7 @@
       if (!t.length) return "no test";
       if (t.length === 1) return `${t[0].up + t[0].down} significant`;
       const best = t.reduce((x, y) => (y.up + y.down > x.up + x.down ? y : x));
+      if (!(best.up + best.down)) return "none significant";
       return `${c.consensus_up.length + c.consensus_down.length} with all methods, up to ${best.up + best.down} (${best.method})`;
     }
 

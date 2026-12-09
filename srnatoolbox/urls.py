@@ -25,6 +25,8 @@ urlpatterns = [
     path("data/new/", views_data.data_new, name="data_new"),
     path("data/<str:slug>/", views_data.dataset_view, name="dataset"),
     path("data/<str:slug>/transfers/", views_data.dataset_transfers, name="dataset_transfers"),
+    path("data/<str:slug>/transfers/<int:file_id>/cancel/", views_data.dataset_transfer_cancel,
+         name="dataset_transfer_cancel"),
     path("data/<str:slug>/transfers/clear/", views_data.dataset_transfers_clear, name="dataset_transfers_clear"),
     path("data/<str:slug>/links/", views_data.dataset_links, name="dataset_links"),
     path("data/<str:slug>/samples/", views_data.dataset_samples, name="dataset_samples"),

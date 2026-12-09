@@ -325,8 +325,18 @@ def run_fetch_link(file_id: int) -> None:
             _fetch_link(df)
 
 
+def _expect(df: DataFile, size: int) -> None:
+    """The size the server announced, kept in df.size while transferring (for the progress bar; used_bytes
+    counts ready files only)."""
+    DataFile.objects.filter(pk=df.pk, status=DataFile.TRANSFERRING).update(size=size)
+
+
+def _cancelled(df: DataFile) -> bool:
+    return not _still(df, DataFile.TRANSFERRING)
+
+
 def _fetch_link(df: DataFile) -> None:
-    from .fetch import BadURL, fetch
+    from .fetch import BadURL, Cancelled, fetch
     ds = df.dataset
     incoming = df.incoming()
     shutil.rmtree(incoming, ignore_errors=True)  # a restarted task starts again
@@ -336,7 +346,8 @@ def _fetch_link(df: DataFile) -> None:
         if max_bytes <= 0:
             raise DatasetError(f"The dataset has reached {settings.DATASET_MAX_GB} GB, the limit per dataset.")
         check_disk(0)
-        path = fetch(df.origin, incoming, max_bytes, lambda text: log.info("dataset %s: %s", ds.slug, text))
+        path = fetch(df.origin, incoming, max_bytes, lambda text: log.info("dataset %s: %s", ds.slug, text),
+                     on_size=lambda n: _expect(df, n), stop=lambda: _cancelled(df))
         if not _still(df, DataFile.TRANSFERRING):
             shutil.rmtree(incoming, ignore_errors=True)
             return
@@ -357,11 +368,22 @@ def _fetch_link(df: DataFile) -> None:
             raise DatasetError(str(exc))
         register_file(ds, path, path.name, DataFile.LINK, file_format=fmt, df=df)
         shutil.rmtree(incoming, ignore_errors=True)
+    except Cancelled:
+        log.info("dataset %s: download of file %s cancelled", ds.slug, df.pk)
+        shutil.rmtree(incoming, ignore_errors=True)
     except (BadURL, DatasetError) as exc:
         _fail(df, str(exc))
     except Exception:
         log.exception("download of %s failed", df.origin)
         _fail(df, "The download failed because of an error on the server.")
+
+
+def cancel_transfer(df: DataFile) -> bool:
+    """Stop a link download or archive unpacking: the file is marked failed ("cancelled") at once; the worker
+    sees it within a few seconds, stops and removes what it wrote. False when the transfer had already ended."""
+    n = DataFile.objects.filter(pk=df.pk, status__in=[DataFile.TRANSFERRING, DataFile.UNPACKING]).update(
+        status=DataFile.FAILED, message="Cancelled.")
+    return bool(n)
 
 
 def progress_bytes(df: DataFile) -> int:
@@ -464,6 +486,12 @@ def _unpack(df: DataFile) -> None:
         budget = quota_left(ds) + archive.stat().st_size + _dir_bytes(work)
         reader = _zip_members if zipfile.is_zipfile(archive) else _tar_members
         for i, (name, src) in enumerate(reader(archive, members)):
+            if not _still(df, DataFile.UNPACKING):  # cancelled: keep the files added so far
+                shutil.rmtree(incoming, ignore_errors=True)
+                if added:
+                    DataFile.objects.filter(pk=df.pk, status=DataFile.FAILED).update(
+                        message=f"Cancelled; {added} read file{'s' if added != 1 else ''} had been added.")
+                return
             base = os.path.basename(name.replace("\\", "/"))
             limit = min(settings.UPLOAD_MAX_GB * GB, budget)
             tmp = work / f"{i}"
@@ -489,6 +517,8 @@ def _unpack(df: DataFile) -> None:
         _fail(df, "archive: unpacking failed because of an error on the server.")
         return
     shutil.rmtree(incoming, ignore_errors=True)
+    if not _still(df, DataFile.UNPACKING):
+        return
     message = f"{added} read file{'s' if added != 1 else ''} added"
     if members.skipped:
         shown = ", ".join(members.skipped[:SKIPPED_SHOWN])

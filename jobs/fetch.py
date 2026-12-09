@@ -27,6 +27,13 @@ class BadURL(ValueError):
     """The link cannot be used; the message is meant for the user."""
 
 
+class Cancelled(BadURL):
+    """The transfer was stopped because stop() said so (e.g. the user cancelled it)."""
+
+
+STOP_CHECK = 16 * 1024 ** 2  # ask stop() after every this many bytes
+
+
 # ---------------------------------------------------------------------------
 # share links of cloud storage -> direct download links
 
@@ -149,14 +156,18 @@ def _opener():
 # ---------------------------------------------------------------------------
 # download
 
-def _copy(src, dest: Path, max_bytes: int, log, label: str) -> int:
-    done, next_report = 0, 1024 ** 3
+def _copy(src, dest: Path, max_bytes: int, log, label: str, stop=None) -> int:
+    done, next_report, next_check = 0, 1024 ** 3, STOP_CHECK
     with open(dest, "wb") as out:
         while True:
             block = src.read(BLOCK)
             if not block:
                 break
             done += len(block)
+            if stop is not None and done >= next_check:
+                next_check += STOP_CHECK
+                if stop():
+                    raise Cancelled(f"{label}: stopped after {done:,} bytes.")
             if done > max_bytes:
                 raise BadURL(f"{label}: the file is larger than {max_bytes // 1024 ** 3} GB, the limit per file.")
             out.write(block)
@@ -171,22 +182,25 @@ def _filename(url: str, header_name: str | None) -> str:
     return safe_name(name) if name and name not in ("download", "content") else "reads"
 
 
-def fetch(url: str, dest_dir: Path, max_bytes: int, log, name: str | None = None) -> Path:
-    """Download the file of a link into dest_dir; returns its path. Raises BadURL with a message for the user."""
+def fetch(url: str, dest_dir: Path, max_bytes: int, log, name: str | None = None, on_size=None, stop=None) -> Path:
+    """Download the file of a link into dest_dir; returns its path. Raises BadURL with a message for the user.
+    on_size(bytes) is called with the size the server announces; stop() is asked now and then, True cancels."""
     url = check_url(url)
     parts = urlsplit(url)
     dest_dir.mkdir(parents=True, exist_ok=True)
     log(f"downloading {url}")
     if parts.scheme.lower() == "ftp":
-        return _fetch_ftp(parts, dest_dir, max_bytes, log, name)
+        return _fetch_ftp(parts, dest_dir, max_bytes, log, name, on_size, stop)
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
         with _opener().open(req, timeout=TIMEOUT) as resp:
             length = resp.headers.get("Content-Length")
             if length and length.isdigit() and int(length) > max_bytes:
                 raise BadURL(f"The file is larger than {max_bytes // 1024 ** 3} GB, the limit per file.")
+            if length and length.isdigit() and on_size is not None:
+                on_size(int(length))
             dest = dest_dir / (name or _filename(resp.url, resp.headers.get_filename()))
-            size = _copy(resp, dest, max_bytes, log, dest.name)
+            size = _copy(resp, dest, max_bytes, log, dest.name, stop)
     except urllib.error.HTTPError as exc:
         raise BadURL(f"The server answered {exc.code} {exc.reason} for {url}.")
     except urllib.error.URLError as exc:
@@ -200,7 +214,7 @@ def fetch(url: str, dest_dir: Path, max_bytes: int, log, name: str | None = None
     return dest
 
 
-def _fetch_ftp(parts, dest_dir: Path, max_bytes: int, log, name: str | None) -> Path:
+def _fetch_ftp(parts, dest_dir: Path, max_bytes: int, log, name: str | None, on_size=None, stop=None) -> Path:
     # connect to a checked public IP; FTP has no host header, and data connections go to the same host
     infos = public_addresses(parts.hostname, parts.port or 21)
     ip = infos[0][4][0]
@@ -213,9 +227,11 @@ def _fetch_ftp(parts, dest_dir: Path, max_bytes: int, log, name: str | None) -> 
             size = ftp.size(path)
             if size and size > max_bytes:
                 raise BadURL(f"The file is larger than {max_bytes // 1024 ** 3} GB, the limit per file.")
+            if size and on_size is not None:
+                on_size(size)
             conn = ftp.transfercmd(f"RETR {path}")
             with conn, conn.makefile("rb") as src:
-                done = _copy(src, dest, max_bytes, log, dest.name)
+                done = _copy(src, dest, max_bytes, log, dest.name, stop)
             ftp.voidresp()
     except ftplib.all_errors as exc:
         if isinstance(exc, BadURL):

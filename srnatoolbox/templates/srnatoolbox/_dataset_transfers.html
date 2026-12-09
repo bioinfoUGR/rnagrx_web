@@ -7,8 +7,16 @@
     {% for a in active %}
     <li>
       <div class="d-flex justify-content-between gap-2"><span class="text-truncate"><code>{{ a.df.name }}</code></span>
-        <span class="text-nowrap">{% if a.df.status == "unpacking" %}unpacking · {{ a.done|filesizeformat }} written{% else %}downloading · {{ a.done|filesizeformat }}{% endif %}</span></div>
-      <div class="progress" role="progressbar" aria-label="{{ a.df.name }}"><div class="progress-bar progress-bar-striped progress-bar-animated" style="width: 100%"></div></div>
+        <span class="text-nowrap">{% if a.df.status == "unpacking" %}unpacking · {{ a.done|filesizeformat }} written{% elif a.pct is not None %}downloading · {{ a.done|filesizeformat }} of {{ a.df.size|filesizeformat }}{% else %}downloading · {{ a.done|filesizeformat }}{% endif %}
+          <button class="btn btn-link btn-sm p-0 ms-2 align-baseline text-danger" type="button"
+                  hx-post="{% url 'srnatoolbox:dataset_transfer_cancel' ds.slug a.df.pk %}" hx-target="#transfers" hx-swap="outerHTML"
+                  hx-confirm="Stop {% if a.df.status == 'unpacking' %}unpacking{% else %}downloading{% endif %} {{ a.df.name }}?">Cancel</button></span></div>
+      {% if a.pct is not None %}
+      <div class="progress" role="progressbar" aria-label="{{ a.df.name }}" aria-valuenow="{{ a.pct }}" aria-valuemin="0" aria-valuemax="100"><div class="progress-bar" style="width: {{ a.pct }}%"></div></div>
+      {% else %}
+      <div class="progress" role="progressbar" aria-label="{{ a.df.name }}"><div class="progress-bar progress-bar-striped progress-bar-animated bg-secondary opacity-50" style="width: 100%"></div></div>
+      <div class="small text-secondary">{% if a.df.status == "unpacking" %}The total size is known only at the end.{% else %}The server did not announce the file size, so the bar cannot show a percentage.{% endif %}</div>
+      {% endif %}
     </li>
     {% endfor %}
     {% for x in other_uploads %}

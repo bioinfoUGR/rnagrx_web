@@ -200,7 +200,7 @@ class ArchiveTests(Base):
 
 class LinkTests(Base):
     def fake_fetch(self, content: bytes, name: str):
-        def fetch(url, dest_dir, max_bytes, log, name_=None):
+        def fetch(url, dest_dir, max_bytes, log, name_=None, **kw):
             path = Path(dest_dir) / name
             path.write_bytes(content)
             return path
@@ -259,7 +259,7 @@ class LinkTests(Base):
         df = DataFile.objects.create(dataset=self.ds, source=DataFile.LINK, origin="https://e.org/x.fq",
                                      name="x.fq", status=DataFile.TRANSFERRING)
 
-        def fetch(url, dest_dir, max_bytes, log, name_=None):
+        def fetch(url, dest_dir, max_bytes, log, name_=None, **kw):
             DataFile.objects.filter(pk=df.pk).update(status=DataFile.FAILED, message="removed")
             (Path(dest_dir) / "x.fq").write_bytes(FASTQ)
             return Path(dest_dir) / "x.fq"
@@ -269,6 +269,51 @@ class LinkTests(Base):
         self.assertEqual((df.status, df.message), (DataFile.FAILED, "removed"))
         self.assertFalse(df.incoming().exists())
         self.assertFalse(Sample.objects.exists())
+
+    def test_cancel_download(self):
+        """The announced size is kept for the progress bar; a cancel stops the copy loop and removes the part."""
+        import io
+        from jobs import fetch as fetch_mod
+        from jobs.datasets import run_fetch_link
+        df = DataFile.objects.create(dataset=self.ds, source=DataFile.LINK, origin="https://e.org/x.fq",
+                                     name="x.fq", status=DataFile.TRANSFERRING)
+        seen = {}
+
+        class Source(io.RawIOBase):  # endless data; the user cancels after the first check
+            def readable(self):
+                return True
+
+            def readinto(self, b):
+                b[:] = b"A" * len(b)
+                return len(b)
+
+        def fetch(url, dest_dir, max_bytes, log, name=None, on_size=None, stop=None):
+            on_size(5 * 1024 ** 3)
+            seen["size"] = DataFile.objects.get(pk=df.pk).size
+            self.client.post(reverse("srnatoolbox:dataset_transfer_cancel", args=[self.ds.slug, df.pk]))
+            return fetch_mod._copy(io.BufferedReader(Source()), Path(dest_dir) / "x.fq", 10 * 1024 ** 3, log, "x.fq", stop)
+        with mock.patch("jobs.fetch.fetch", side_effect=fetch):
+            run_fetch_link(df.pk)
+        df.refresh_from_db()
+        self.assertEqual(seen["size"], 5 * 1024 ** 3)
+        self.assertEqual((df.status, df.message), (DataFile.FAILED, "Cancelled."))
+        self.assertFalse(df.incoming().exists())
+        # nothing left to cancel; the page lists it under finished transfers
+        r = self.client.post(reverse("srnatoolbox:dataset_transfer_cancel", args=[self.ds.slug, df.pk]))
+        self.assertContains(r, "Cancelled.")
+        self.assertContains(r, "Clear finished transfers")
+
+    def test_progress_percentage(self):
+        df = DataFile.objects.create(dataset=self.ds, source=DataFile.LINK, origin="https://e.org/x.fq",
+                                     name="x.fq", status=DataFile.TRANSFERRING, size=1000)
+        df.incoming().mkdir(parents=True)
+        (df.incoming() / "x.fq").write_bytes(b"A" * 250)
+        r = self.client.get(reverse("srnatoolbox:dataset_transfers", args=[self.ds.slug]))
+        self.assertContains(r, 'style="width: 25%"')
+        self.assertContains(r, ">Cancel</button>")
+        DataFile.objects.filter(pk=df.pk).update(size=0)
+        r = self.client.get(reverse("srnatoolbox:dataset_transfers", args=[self.ds.slug]))
+        self.assertContains(r, "did not announce the file size")
 
     def test_failures(self):
         files, errors = add_links(self.ds, "file:///etc/passwd\njavascript:alert(1)")

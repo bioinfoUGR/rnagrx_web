@@ -154,10 +154,23 @@
       el.style.height = Math.max(380, 80 + 14 * h.genes.length) + "px";
     }
 
+    // what the "Mean" columns hold (srnatoolbox_py lib/de/rscripts): group means of the method's normalised values
+    const MEANS = {
+      DESeq2: "the mean of DESeq2-normalised counts (counts divided by DESeq2's size factor, median-of-ratios method; read-count scale)",
+      edgeR: "the mean CPM (counts per million) with TMM-normalised library sizes, as edgeR uses them",
+      limma: "the mean CPM (counts per million) with TMM-normalised library sizes (limma-voom starts from the same counts)",
+    };
+    function meanText(a) {
+      const counts = {rcadj: "read counts with multi-mapping reads shared out", rcsa: "read counts with multi-mapping reads given to the top reference"}[a.count_type] || "read counts";
+      return `Mean columns: ${MEANS[a.method] || "the mean of the normalised values the method used"}, per group, computed from the ${counts} that passed the expression filter.`;
+    }
+
     function table(a) {
       const body = document.querySelector("#de-table tbody");
-      document.getElementById("th-mean-a").textContent = `Mean ${a.mean_cols[0] || a.a}`;
-      document.getElementById("th-mean-b").textContent = `Mean ${a.mean_cols[1] || a.b}`;
+      const ma = document.getElementById("th-mean-a"), mb = document.getElementById("th-mean-b");
+      ma.textContent = `Mean ${a.mean_cols[0] || a.a}`;
+      mb.textContent = `Mean ${a.mean_cols[1] || a.b}`;
+      ma.title = mb.title = meanText(a);
       body.innerHTML = a.rows.map((r) => {
         const sig = a.stats && r[5] !== null && r[5] < de.fdr && Math.abs(r[3] || 0) >= de.log2fc;
         const dir = sig ? (r[3] > 0 ? "up" : "down") : "";
@@ -167,7 +180,8 @@
           `<td class="num" data-value="${r[5] ?? ""}">${fmtP(r[5])}</td></tr>`;
       }).join("");
       document.getElementById("table-note").textContent = `${a.method}, sorted by FDR; ` +
-        (a.rows.length < a.tested ? `the first ${a.rows.length} of ${a.tested.toLocaleString()} references (the full table is a download).` : `${a.tested.toLocaleString()} references.`);
+        (a.rows.length < a.tested ? `the first ${a.rows.length} of ${a.tested.toLocaleString()} references (the full table is a download).` : `${a.tested.toLocaleString()} references.`) +
+        " " + meanText(a);
       const dl = document.getElementById("de-download");
       dl.href = dl.dataset.base.replace(/__$/, a.file.replace(/^de\//, "").split("/").map(encodeURIComponent).join("/"));
       const filter = document.querySelector("#tab-de .table-filter");

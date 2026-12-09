@@ -49,6 +49,7 @@
 .row-failed > td { background: #fdf2f2; }
 .table-filter { max-width: 16rem; }
 table.sortable th[data-sort] { cursor: pointer; user-select: none; }
+table.sortable th[data-sort]:not([data-dir])::after { content: " ⇅"; font-size: .7em; opacity: .35; }
 table.sortable th[data-dir="asc"]::after { content: " ▲"; font-size: .7em; }
 table.sortable th[data-dir="desc"]::after { content: " ▼"; font-size: .7em; }
 .chart { width: 100%; min-height: 160px; }

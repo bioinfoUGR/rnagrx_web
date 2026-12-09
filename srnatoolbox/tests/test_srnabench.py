@@ -1,4 +1,5 @@
 import json
+import json
 import shutil
 import subprocess
 import tempfile
@@ -220,6 +221,21 @@ class SrnabenchJobTests(TestCase):
         self.assertContains(page, "Hsa-Mir-21_5p")
         self.assertContains(page, "No reads left after adapter trimming")
         self.assertContains(page, "summary-data")
+        # preprocessing as % of the raw reads (1200): dimers 100, in analysis 1000; counts on hover
+        self.assertContains(page, 'title="100 reads">8.3 %</td>')
+        self.assertContains(page, 'title="1,000 reads">83.3 %</td>')
+        # top microRNAs with min / quartiles / max; summaries written before get them from the RPM matrix
+        self.assertContains(page, '<th class="num" data-sort="num">Median</th>')
+        path = job.directory() / "summary.json"
+        old = json.loads(path.read_text())
+        for r in old["top"]["rows"]:
+            for k in ("min", "p25", "median", "p75", "max"):
+                r.pop(k, None)
+        path.write_text(json.dumps(old))
+        page = self.client.get(job.get_absolute_url())
+        self.assertContains(page, '<th class="num" data-sort="num">Median</th>')
+        (job.directory() / "mirna_RPM_total_adj.tsv").unlink()  # nothing to compute from: no columns
+        self.assertNotContains(self.client.get(job.get_absolute_url()), '<th class="num" data-sort="num">Median</th>')
         self.assertContains(page, "Run again with other settings")
         self.assertContains(page, "from=" + job.slug)
         # sample page, files, zip

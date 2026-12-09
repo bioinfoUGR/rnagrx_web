@@ -286,7 +286,7 @@ def build_summary(job, directory: Path, log) -> list[dict]:
         top["groups"] = groups
         for mir in mean.index[:TOP_MIRNAS]:
             row = rpm.loc[mir]
-            top["rows"].append({"name": mir, "mean": round(float(mean[mir]), 2),
+            top["rows"].append({"name": mir, "mean": round(float(mean[mir]), 2), **spread(row),
                                 "groups": [round(float(row[by_group[g]].mean()), 2) if by_group[g] else None
                                            for g in groups],
                                 "detected": int((matrices["RC"].loc[mir] > 0).sum()) if "RC" in matrices else None})
@@ -304,6 +304,31 @@ def build_summary(job, directory: Path, log) -> list[dict]:
     }
     (directory / SUMMARY).write_text(json.dumps(summary))
     return results
+
+
+SPREAD_KEYS = ("min", "p25", "median", "p75", "max")
+
+
+def spread(values) -> dict:
+    """Minimum, quartiles and maximum of one row of a matrix (RPM over the samples)."""
+    q = pd.Series(values, dtype=float).quantile([0, 0.25, 0.5, 0.75, 1]).tolist()
+    return {k: round(float(v), 2) for k, v in zip(SPREAD_KEYS, q)}
+
+
+def add_spread(job, summary: dict) -> dict:
+    """Summaries written before the spread columns: fill them from the job's RPM matrix (if still there)."""
+    rows = (summary.get("top") or {}).get("rows") or []
+    if not rows or all("median" in r for r in rows):
+        return summary
+    try:
+        rpm = pd.read_csv(job.directory() / "mirna_RPM_total_adj.tsv", sep="\t", index_col=0)
+    except (OSError, ValueError):
+        return summary
+    names = [x["name"] for x in summary.get("samples", []) if x["name"] in rpm.columns]
+    for r in rows:
+        if r["name"] in rpm.index and names:
+            r.update(spread(rpm.loc[r["name"], names]))
+    return summary
 
 
 def load_summary(job) -> dict | None:

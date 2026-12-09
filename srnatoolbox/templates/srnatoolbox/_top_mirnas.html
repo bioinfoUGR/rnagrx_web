@@ -2,14 +2,19 @@
 {% if summary.top.rows %}
 <section class="card mt-3"><div class="card-body">
   <h2 class="h5 mb-1">Most abundant microRNAs</h2>
-  <p class="small text-secondary">RPM (reads per million reads in analysis), adjusted for multi-mapping reads; mean over the samples{% if summary.top.groups %} and per {{ summary.group_column }}{% endif %}.</p>
+  <p class="small text-secondary">All values are RPM: reads of the microRNA per million reads in analysis (reads that
+    passed preprocessing) of a sample; a read that maps equally well to several microRNAs is shared out between them
+    (adjusted read count). Each sample is normalised by its own reads in analysis. “Mean all” is the plain mean of the
+    {{ summary.samples|length }} samples' RPM{% if summary.top.groups %}, “Mean &lt;group&gt;” the mean over the samples of
+    that {{ summary.group_column }}{% endif %}; min, quartiles (P25, median, P75) and max show the spread over all
+    samples. Ranked by “Mean all”.</p>
   <div class="table-responsive">
   <table class="table table-sm results-table sortable mb-0">
     <thead><tr><th data-sort="text">microRNA</th>{% for g in summary.top.groups %}<th class="num" data-sort="num">Mean {{ g }}</th>{% endfor %}
-      <th class="num" data-sort="num">Mean all</th><th class="num" data-sort="num">Detected in</th></tr></thead>
+      <th class="num" data-sort="num">Mean all</th>{% if "median" in summary.top.rows.0 %}<th class="num" data-sort="num">Min</th><th class="num" data-sort="num">P25</th><th class="num" data-sort="num">Median</th><th class="num" data-sort="num">P75</th><th class="num" data-sort="num">Max</th>{% endif %}<th class="num" data-sort="num">Detected in</th></tr></thead>
     <tbody>{% for r in summary.top.rows %}
       <tr><td data-value="{{ r.name }}">{{ r.name }}</td>{% for v in r.groups %}<td class="num" data-value="{{ v|default_if_none:0 }}">{{ v|floatformat:"0g"|default:"—" }}</td>{% endfor %}
-        <td class="num" data-value="{{ r.mean }}">{{ r.mean|floatformat:"0g" }}</td><td class="num" data-value="{{ r.detected }}">{{ r.detected }} of {{ summary.samples|length }}</td></tr>
+        <td class="num" data-value="{{ r.mean }}">{{ r.mean|floatformat:"0g" }}</td>{% if "median" in summary.top.rows.0 %}<td class="num" data-value="{{ r.min }}">{{ r.min|floatformat:"0g" }}</td><td class="num" data-value="{{ r.p25 }}">{{ r.p25|floatformat:"0g" }}</td><td class="num" data-value="{{ r.median }}">{{ r.median|floatformat:"0g" }}</td><td class="num" data-value="{{ r.p75 }}">{{ r.p75|floatformat:"0g" }}</td><td class="num" data-value="{{ r.max }}">{{ r.max|floatformat:"0g" }}</td>{% endif %}<td class="num" data-value="{{ r.detected }}">{{ r.detected }} of {{ summary.samples|length }}</td></tr>
     {% endfor %}</tbody>
   </table>
   </div>

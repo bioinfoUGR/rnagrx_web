@@ -18,14 +18,16 @@
       <div class="d-flex flex-wrap gap-2 justify-content-between align-items-end">
         <div><h2 class="h5 mb-1">Samples</h2>
           <p class="small text-secondary mb-0">Click a sample for its full report; click a column title to sort.
+            Adapter dimers, too short and in analysis are % of the raw reads, microRNA is % of the reads in analysis;
+            hover a percentage for the number of reads.
             {% if summary.samples|length > 2 %}Samples far below the others are highlighted.{% endif %}</p></div>
         <input class="form-control form-control-sm table-filter" type="search" placeholder="Filter samples" aria-label="Filter samples" data-table="sample-results">
       </div>
       <div class="table-responsive mt-2">
       <table class="table table-sm results-table sortable" id="sample-results">
         <thead><tr><th data-sort="text">Sample</th>{% if summary.group_column %}<th data-sort="text">{{ summary.group_column }}</th>{% endif %}
-          <th class="num" data-sort="num">Raw reads</th><th class="num" data-sort="num">Adapter dimers</th><th class="num" data-sort="num">Too short</th>
-          <th class="num" data-sort="num">In analysis</th><th class="num" data-sort="num">Unique</th><th class="num" data-sort="num">microRNA</th>
+          <th class="num" data-sort="num">Raw reads</th><th class="num" data-sort="num" title="% of the raw reads">Adapter dimers</th><th class="num" data-sort="num" title="% of the raw reads">Too short</th>
+          <th class="num" data-sort="num" title="Reads that passed preprocessing, % of the raw reads">In analysis</th><th class="num" data-sort="num" title="Unique sequences in analysis">Unique</th><th class="num" data-sort="num" title="microRNA reads, % of the reads in analysis">microRNA</th>
           <th class="num" data-sort="num">microRNAs detected</th>{% if summary.totals.genome %}<th class="num" data-sort="num" title="Reads in analysis that map to the genome">Genome</th>{% endif %}<th>Note</th></tr></thead>
         <tbody>
           {% for s in summary.samples %}
@@ -33,9 +35,9 @@
             <td data-value="{{ s.name }}"><a href="{% url 'srnatoolbox:job_sample' job.slug s.name %}">{{ s.name }}</a></td>
             {% if summary.group_column %}<td>{{ s.group }}</td>{% endif %}
             <td class="num" data-value="{{ s.raw }}">{{ s.raw|floatformat:"0g" }}</td>
-            <td class="num" data-value="{{ s.adapter_dimers }}">{{ s.adapter_dimers|floatformat:"0g" }}</td>
-            <td class="num" data-value="{{ s.too_short }}">{{ s.too_short|floatformat:"0g" }}</td>
-            <td class="num" data-value="{{ s.reads }}">{{ s.reads|floatformat:"0g" }}</td>
+            <td class="num" data-value="{{ s.pct.adapter_dimers|default_if_none:'-1' }}" title="{{ s.adapter_dimers|floatformat:'0g' }} reads">{% if s.pct.adapter_dimers is not None %}{{ s.pct.adapter_dimers|floatformat:1 }} %{% else %}–{% endif %}</td>
+            <td class="num" data-value="{{ s.pct.too_short|default_if_none:'-1' }}" title="{{ s.too_short|floatformat:'0g' }} reads">{% if s.pct.too_short is not None %}{{ s.pct.too_short|floatformat:1 }} %{% else %}–{% endif %}</td>
+            <td class="num" data-value="{{ s.pct.reads|default_if_none:'-1' }}" title="{{ s.reads|floatformat:'0g' }} reads">{% if s.pct.reads is not None %}{{ s.pct.reads|floatformat:1 }} %{% else %}–{% endif %}</td>
             <td class="num" data-value="{{ s.unique }}">{{ s.unique|floatformat:"0g" }}</td>
             <td class="num" data-value="{{ s.mirna_pct }}">{{ s.mirna_pct|floatformat:1 }} %</td>
             <td class="num" data-value="{{ s.mirnas }}">{{ s.mirnas|intcomma }}</td>

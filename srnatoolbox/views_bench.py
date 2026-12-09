@@ -20,7 +20,7 @@ from . import species as species_index
 from .forms import (COPYABLE, KITS, LIBS_ASSIGNMENTS, MIRNA_LABELS, PROFILING_HELP, PROTOCOL_LABELS, SrnabenchForm,
                     umi_text)
 from .runners import BENCH_DIR, input_file
-from .summary import load_summary, profiling_used, progress, sample_report
+from .summary import add_spread, load_summary, profiling_used, progress, sample_report
 from .tools import TOOLS
 from .views_data import SESSION_DATASETS
 
@@ -190,6 +190,17 @@ def _rerun_url(job: Job) -> str:
         {"dataset": ds.slug, "s": list(ids), "from": job.slug}, doseq=True)
 
 
+PERCENT_OF_RAW = ("adapter_dimers", "too_short", "reads")
+
+
+def _with_percentages(summary: dict | None) -> dict | None:
+    """Per sample, the preprocessing counts as % of the raw reads (the overview table shows those)."""
+    for s in (summary or {}).get("samples", []):
+        raw = s.get("raw") or 0
+        s["pct"] = {k: (100.0 * (s.get(k) or 0) / raw if raw else None) for k in PERCENT_OF_RAW}
+    return summary
+
+
 def job_view(request, slug):
     job = get_object_or_404(Job, slug=slug, app="srnatoolbox")
     if job.tool == "srnade":
@@ -210,7 +221,7 @@ def job_view(request, slug):
     if job.is_active:
         context["progress"] = progress(job)
     if job.status == Job.DONE:
-        context["summary"] = summary
+        context["summary"] = _with_percentages(add_spread(job, summary)) if summary else None
     if request.htmx and not request.htmx.history_restore_request:
         response = render(request, "srnatoolbox/_srnabench_status.html", context)
     else:

@@ -76,12 +76,12 @@
 <section class="card mt-3"><div class="card-body">
   <h2 class="h5">Jobs on this dataset</h2>
   <div class="table-responsive">
-  <table class="table table-sm results-table mb-0">
-    <thead><tr><th>Job</th><th>Tool</th><th class="num">Samples</th><th>Status</th><th>Started</th></tr></thead>
+  <table class="table table-sm results-table sortable mb-0">
+    <thead><tr><th data-sort="text">Job</th><th data-sort="text">Tool</th><th class="num" data-sort="num">Samples</th><th data-sort="text">Status</th><th data-sort="text">Started</th></tr></thead>
     <tbody>{% for j in jobs %}
       <tr><td><a href="{{ j.get_absolute_url }}"><code>{{ j.slug }}</code></a></td><td>{{ j.tool_info.label|default:j.tool }}</td>
-        <td class="num">{{ j.n_items|intcomma }}</td><td>{% include "jobs/_job_badge.html" with job=j %}</td>
-        <td>{{ j.created_at|date:"j M H:i" }}</td></tr>
+        <td class="num" data-value="{{ j.n_items }}">{{ j.n_items|intcomma }}</td><td data-value="{{ j.status }}">{% include "jobs/_job_badge.html" with job=j %}</td>
+        <td data-value="{{ j.created_at|date:'c' }}">{{ j.created_at|date:"j M H:i" }}</td></tr>
     {% endfor %}</tbody>
   </table>
   </div>

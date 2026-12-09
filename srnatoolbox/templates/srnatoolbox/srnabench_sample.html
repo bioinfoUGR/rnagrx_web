@@ -109,9 +109,9 @@
     <section class="card mt-3"><div class="card-body">
       <h2 class="h5 mb-1">Other RNA classes</h2>
       <p class="small text-secondary">Reads assigned to each reference library of the genome (adjusted for multi-mapping) and the number of sequences detected.</p>
-      <table class="table table-sm results-table mb-0">
-        <thead><tr><th>Library</th><th class="num">Reads</th><th class="num">Sequences detected</th></tr></thead>
-        <tbody>{% for l in report.libs %}<tr><td>{{ l.name }}</td><td class="num">{{ l.reads|floatformat:"0g" }}</td><td class="num">{{ l.sequences|intcomma }}</td></tr>{% endfor %}</tbody>
+      <table class="table table-sm results-table sortable mb-0">
+        <thead><tr><th data-sort="text">Library</th><th class="num" data-sort="num">Reads</th><th class="num" data-sort="num">Sequences detected</th></tr></thead>
+        <tbody>{% for l in report.libs %}<tr><td>{{ l.name }}</td><td class="num" data-value="{{ l.reads }}">{{ l.reads|floatformat:"0g" }}</td><td class="num" data-value="{{ l.sequences }}">{{ l.sequences|intcomma }}</td></tr>{% endfor %}</tbody>
       </table>
     </div></section>
   </div>

@@ -410,7 +410,7 @@
     $("ex-method").textContent = d.method;
     $("ex-similar").innerHTML = d.similar.map((m) =>
       `<tr><td><a href="${esc(cfg.sample_url.replace("__name__", encodeURIComponent(m.name)))}">${esc(m.name)}</a>` +
-      `${m.flag ? ' <span class="badge text-bg-warning">check</span>' : ""}</td><td>${esc(m.group || "–")}</td><td class="num">${m.r.toFixed(3)}</td></tr>`).join("") ||
+      `${m.flag ? ' <span class="badge text-bg-warning">check</span>' : ""}</td><td>${esc(m.group || "–")}</td><td class="num" data-value="${m.r}">${m.r.toFixed(3)}</td></tr>`).join("") ||
       '<tr><td colspan="3" class="text-secondary">No group has two or more samples.</td></tr>';
     $("ex-similar-note").textContent = d.flagged ? `${d.flagged} sample${d.flagged > 1 ? "s" : ""} flagged; check ${d.flagged > 1 ? "them" : "it"} in the PCA and on ${d.flagged > 1 ? "their sample pages" : "its sample page"}.`
       : "No sample is far below its group.";

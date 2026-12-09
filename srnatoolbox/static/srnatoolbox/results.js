@@ -72,39 +72,6 @@
     if (l && !l.dataset.done) { lengthsChart(l, samples); l.dataset.done = "1"; }
   }
 
-  // ---- tables
-  document.addEventListener("click", (e) => {
-    const th = e.target.closest("table.sortable th[data-sort]");
-    if (!th) return;
-    const table = th.closest("table");
-    const idx = [...th.parentElement.children].indexOf(th);
-    const dir = th.dataset.dir === "asc" ? "desc" : "asc";
-    table.querySelectorAll("th[data-sort]").forEach((h) => { delete h.dataset.dir; h.removeAttribute("aria-sort"); });
-    th.dataset.dir = dir;
-    th.setAttribute("aria-sort", dir === "asc" ? "ascending" : "descending");
-    const num = th.dataset.sort === "num";
-    const body = table.tBodies[0];
-    const rows = [...body.rows];
-    const key = (r) => {
-      const cell = r.cells[idx];
-      const v = cell ? (cell.dataset.value ?? cell.textContent.trim()) : "";
-      return num ? Number(v) || 0 : v.toLowerCase();
-    };
-    rows.sort((a, b) => {
-      const ka = key(a), kb = key(b);
-      return (ka < kb ? -1 : ka > kb ? 1 : 0) * (dir === "asc" ? 1 : -1);
-    });
-    rows.forEach((r) => body.appendChild(r));
-  });
-  document.addEventListener("input", (e) => {
-    const f = e.target.closest(".table-filter");
-    if (!f) return;
-    const terms = f.value.toLowerCase().split(/\s+/).filter(Boolean);
-    for (const r of document.getElementById(f.dataset.table).tBodies[0].rows) {
-      const text = r.textContent.toLowerCase();
-      r.hidden = !terms.every((t) => text.includes(t));
-    }
-  });
   // charts in tabs that were hidden: resize when shown
   document.addEventListener("shown.bs.tab", () => {
     document.querySelectorAll(".chart[data-done]").forEach((el) => Plotly.Plots.resize(el));

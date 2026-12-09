@@ -52,11 +52,11 @@
     <span class="small text-secondary ms-auto" id="cell-status" aria-live="polite"></span>
   </div>
   <div class="table-responsive mt-2">
-  <table class="table table-sm results-table align-middle sample-table" id="sample-table">
+  <table class="table table-sm results-table align-middle sample-table sortable" id="sample-table">
     <thead><tr>
       <th><input type="checkbox" class="form-check-input" id="select-all" aria-label="Select all samples"></th>
-      <th>Name</th><th>File</th><th class="num">Size</th><th>Format</th>
-      {% for c in ds.columns %}<th class="col-head">{{ c }}
+      <th data-sort="text">Name</th><th data-sort="text">File</th><th class="num" data-sort="num">Size</th><th data-sort="text">Format</th>
+      {% for c in ds.columns %}<th class="col-head" data-sort="text">{{ c }}
         <button class="btn btn-link btn-sm p-0 ms-1 text-secondary" type="button" title="Remove column {{ c }}" aria-label="Remove column {{ c }}"
                 hx-post="{% url 'srnatoolbox:dataset_columns' ds.slug %}" hx-vals='{"remove": "{{ c|escapejs }}"}' hx-target="#samples" hx-swap="outerHTML"
                 hx-confirm="Remove the column {{ c }} and its values?">×</button></th>{% endfor %}
@@ -75,7 +75,7 @@
         <td><input class="cell" data-field="name" value="{{ r.sample.name }}" aria-label="Name of sample {{ forloop.counter }}" maxlength="64"></td>
         <td class="file-cell">{% for f in r.files %}<code>{{ f.name }}</code>{% if not forloop.last %}<br>{% endif %}{% endfor %}
           {% if r.files|length > 1 %}<div class="small text-secondary">{{ r.files|length }} files, merged</div>{% endif %}</td>
-        <td class="num">{{ r.size|filesizeformat }}</td>
+        <td class="num" data-value="{{ r.size }}">{{ r.size|filesizeformat }}</td>
         <td class="text-nowrap">{{ r.files.0.file_format }}</td>
         {% for v in r.values %}<td><input class="cell" data-field="column" data-column="{{ forloop.counter0 }}" value="{{ v }}" aria-label="sample {{ r.sample.name }}"></td>{% endfor %}
         <td></td>

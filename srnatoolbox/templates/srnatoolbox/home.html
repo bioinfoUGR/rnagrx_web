@@ -26,12 +26,12 @@
 {% if jobs %}
 <h2 class="h5 mt-4" id="your-jobs">Your recent jobs</h2>
 <div class="table-responsive">
-<table class="table table-sm results-table">
-  <thead><tr><th>Job</th><th>Tool</th><th>Samples</th><th>Started</th><th>Status</th></tr></thead>
+<table class="table table-sm results-table sortable">
+  <thead><tr><th data-sort="text">Job</th><th data-sort="text">Tool</th><th class="num" data-sort="num">Samples</th><th data-sort="text">Started</th><th data-sort="text">Status</th></tr></thead>
   <tbody>{% for j in jobs %}
     <tr><td><a href="{{ j.get_absolute_url }}"><code>{{ j.slug }}</code></a></td><td>{{ j.tool_info.label|default:j.tool }}</td>
-      <td class="num">{{ j.n_items|intcomma }}</td><td>{{ j.created_at|date:"j M Y H:i" }}</td>
-      <td>{% include "jobs/_job_badge.html" with job=j %}</td></tr>
+      <td class="num" data-value="{{ j.n_items }}">{{ j.n_items|intcomma }}</td><td data-value="{{ j.created_at|date:'c' }}">{{ j.created_at|date:"j M Y H:i" }}</td>
+      <td data-value="{{ j.status }}">{% include "jobs/_job_badge.html" with job=j %}</td></tr>
   {% endfor %}</tbody>
 </table>
 </div>

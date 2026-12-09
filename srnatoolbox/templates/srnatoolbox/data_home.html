@@ -21,12 +21,12 @@
 
 {% if datasets %}
 <div class="table-responsive">
-<table class="table table-sm results-table align-middle">
-  <thead><tr><th>Dataset</th><th class="num">Samples</th><th class="num">Size</th><th>Created</th><th>Kept until</th></tr></thead>
+<table class="table table-sm results-table align-middle sortable">
+  <thead><tr><th data-sort="text">Dataset</th><th class="num" data-sort="num">Samples</th><th class="num" data-sort="num">Size</th><th data-sort="text">Created</th><th data-sort="text">Kept until</th></tr></thead>
   <tbody>{% for d in datasets %}
     <tr><td><a href="{{ d.ds.get_absolute_url }}">{{ d.ds.title }}</a> <code class="small">{{ d.ds.slug }}</code></td>
-      <td class="num">{{ d.n_samples|intcomma }}</td><td class="num">{{ d.size|filesizeformat }}</td>
-      <td>{{ d.ds.created_at|date:"j M Y H:i" }}</td><td>{{ d.ds.expires_at|date:"j M Y" }}</td></tr>
+      <td class="num" data-value="{{ d.n_samples }}">{{ d.n_samples|intcomma }}</td><td class="num" data-value="{{ d.size }}">{{ d.size|filesizeformat }}</td>
+      <td data-value="{{ d.ds.created_at|date:'c' }}">{{ d.ds.created_at|date:"j M Y H:i" }}</td><td data-value="{{ d.ds.expires_at|date:'c' }}">{{ d.ds.expires_at|date:"j M Y" }}</td></tr>
   {% endfor %}</tbody>
 </table>
 </div>

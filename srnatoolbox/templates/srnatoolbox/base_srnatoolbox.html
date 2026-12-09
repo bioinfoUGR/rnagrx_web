@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% load static %}
 {% block title %}{% block page_title %}sRNAtoolbox{% endblock %} · sRNAtoolbox{% endblock %}
-{% block head %}<link rel="stylesheet" href="{% static 'srnatoolbox/srnatoolbox.css' %}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static 'srnatoolbox/srnatoolbox.css' %}">
+<script src="{% static 'srnatoolbox/tables.js' %}" defer></script>{% endblock %}
 {% block brand %}
 <a class="navbar-brand" href="{% url 'srnatoolbox:home' %}"><span class="brand-srna">sRNA</span>toolbox</a>
 {% endblock %}

@@ -143,7 +143,7 @@ class SrnabenchForm(forms.Form):
         label="Reads matching several transcript / genomic libraries", choices=LIBS_ASSIGNMENTS, initial="best",
         required=False,
         widget=forms.Select(attrs={"class": "form-select"}),
-        help_text="lncRNA, antisense, pseudogenes, mRNA, introns and other broad libraries; small RNA libraries "
+        help_text="lncRNA, antisense, pseudogenes, mRNA and other broad libraries; small RNA libraries "
                   "always keep the database order.")
     keep_genome_better = forms.BooleanField(
         label="Keep library reads that the genome explains better (genome-aided only)", required=False)

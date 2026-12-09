@@ -20,17 +20,19 @@ VALUES = {"RC": "read count", "RCadj": "adjusted read count", "RPM_lib_adj": "RP
 TOP_MIRNAS = 25
 GENOME_GAP = 20  # flag "few genome reads": this many percentage points below the job's median genome rate
 SAMPLE_TOP = 50
+GENOMIC = "mRNA and other genomic"
+OLD_GENOMIC = "mRNA, introns, other genomic"  # label in summaries written before 2026-12-09
 CLASS_ORDER = ["microRNA", "tRNA", "rRNA", "snoRNA", "snRNA", "Y RNA", "other small ncRNA", "lncRNA",
-               "mRNA, introns, other genomic", "other", "unassigned"]
+               GENOMIC, "other", "unassigned"]
 CLASS_OF = {"tRNA": "tRNA", "mt_tRNA": "tRNA", "rRNA": "rRNA", "mt_rRNA": "rRNA", "snoRNA": "snoRNA",
             "snRNA": "snRNA", "Y_RNA": "Y RNA", "scRNA": "other small ncRNA", "vault_RNA": "other small ncRNA",
             "ncRNA": "other small ncRNA", "RNase_MRP_RNA": "other small ncRNA", "RNase_P_RNA": "other small ncRNA",
             "misc_RNA": "other small ncRNA", "piRNA": "other small ncRNA", "telomerase_RNA": "other small ncRNA",
-            "lnc_RNA": "lncRNA", "antisense_RNA": "lncRNA", "mRNA": "mRNA, introns, other genomic",
-            "intron": "mRNA, introns, other genomic", "TSS": "mRNA, introns, other genomic",
-            "TES": "mRNA, introns, other genomic", "pseudogene": "mRNA, introns, other genomic",
-            "regulatory": "mRNA, introns, other genomic", "Region": "mRNA, introns, other genomic",
-            "misc_recomb": "mRNA, introns, other genomic", "unassigned": "unassigned", "other_rna": "other"}
+            "lnc_RNA": "lncRNA", "antisense_RNA": "lncRNA", "mRNA": GENOMIC,
+            "intron": GENOMIC, "TSS": GENOMIC,
+            "TES": GENOMIC, "pseudogene": GENOMIC,
+            "regulatory": GENOMIC, "Region": GENOMIC,
+            "misc_recomb": GENOMIC, "unassigned": "unassigned", "other_rna": "other"}
 PREPROC_STEPS = [("raw_reads", "Raw reads"), ("adapter_dimer_reads", "Adapter dimers"),
                  ("ultra_short_reads", "Too short after trimming"), ("length_filtered_reads", "Outside the length range"),
                  ("low_complexity_filtered", "Low complexity"), ("quality_filtered_reads", "Low quality"),
@@ -352,9 +354,15 @@ def add_spread(job, summary: dict) -> dict:
 
 def load_summary(job) -> dict | None:
     try:
-        return json.loads((job.directory() / SUMMARY).read_text())
+        summary = json.loads((job.directory() / SUMMARY).read_text())
     except (OSError, ValueError):
         return None
+    if OLD_GENOMIC in summary.get("classes", []):
+        summary["classes"] = [GENOMIC if c == OLD_GENOMIC else c for c in summary["classes"]]
+        for smp in summary.get("samples", []):
+            if OLD_GENOMIC in (smp.get("classes") or {}):
+                smp["classes"][GENOMIC] = smp["classes"].pop(OLD_GENOMIC)
+    return summary
 
 
 def progress(job) -> dict:

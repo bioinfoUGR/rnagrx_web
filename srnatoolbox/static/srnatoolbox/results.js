@@ -4,7 +4,7 @@
   "use strict";
   const COLORS = {
     "microRNA": "#1f5f8b", "tRNA": "#e08a2c", "rRNA": "#8fb9d9", "snoRNA": "#2a7f62", "snRNA": "#6fb08f",
-    "Y RNA": "#c9a227", "other small ncRNA": "#7b61a8", "lncRNA": "#c47bb0", "mRNA, introns, other genomic": "#9aa5b1",
+    "Y RNA": "#c9a227", "other small ncRNA": "#7b61a8", "lncRNA": "#c47bb0", "mRNA and other genomic": "#9aa5b1",
     "other": "#cfd5db", "unassigned": "#eceff2",
   };
   const ORDER = Object.keys(COLORS);

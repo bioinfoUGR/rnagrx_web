@@ -139,3 +139,14 @@ class AnnotateTests(TestCase):
         self.assertContains(r, "Edit annotation")
         summary = json.loads((self.bench.directory() / "summary.json").read_text())
         self.assertEqual(summary["group_column"], "batch")
+
+    def test_old_genomic_label(self):
+        from srnatoolbox.summary import GENOMIC, OLD_GENOMIC, load_summary
+        path = self.bench.directory() / "summary.json"
+        summary = json.loads(path.read_text())
+        summary["classes"] = ["microRNA", OLD_GENOMIC]
+        summary["samples"][0]["classes"] = {"microRNA": 50.0, OLD_GENOMIC: 3.0}
+        path.write_text(json.dumps(summary))
+        loaded = load_summary(self.bench)
+        self.assertEqual(loaded["classes"], ["microRNA", GENOMIC])
+        self.assertEqual(loaded["samples"][0]["classes"][GENOMIC], 3.0)

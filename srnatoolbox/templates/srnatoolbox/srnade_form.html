@@ -38,8 +38,8 @@
         {% for e in form.groups.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
       </fieldset>
     </div>
-    <p class="form-text mb-0">Columns come from the sample sheet of the dataset{% if parent.dataset %}; edit annotations or upload a new
-      sheet on the <a href="{{ parent.dataset.get_absolute_url }}">dataset page</a>, then reload this page{% endif %}.
+    <p class="form-text mb-0">Columns come from the sample annotation of the sRNAbench job;
+      <a href="{% url 'srnatoolbox:annotate' bench.slug %}">edit the annotation</a> (also written to the dataset's sample sheet), then reload this page.
       Samples without a value in the chosen column are not used.</p>
   </div></section>
 

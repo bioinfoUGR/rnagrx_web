@@ -11,6 +11,7 @@ from django.conf import settings
 from jobs.commands import run_command, srnatoolbox_command
 from jobs.models import DataFile, Dataset
 
+from . import contamination
 from .de import DE_DIR, build_de_summary, parent_of
 from .summary import build_summary
 
@@ -131,7 +132,19 @@ def run_srnabench(job, directory: Path, log) -> list[dict]:
         run_command(cmd, directory, env, log, "srnabench.log", settings.SRNATOOLBOX_TIMEOUT_HOURS)
     finally:
         tidy(directory / BENCH_DIR)
+    if settings.SRNATOOLBOX_CONTAMINATION:
+        check_contamination(job, directory, log, env)
     return build_summary(job, directory, log)
+
+
+def check_contamination(job, directory: Path, log, env=None) -> None:
+    """Genome / bacteria / virus mapping for the Quality tab; a failure here does not fail the job."""
+    samples = [s["name"] for s in (job.inputs or {}).get("samples", [])]
+    try:
+        contamination.run(directory, directory / BENCH_DIR, samples, job.params.get("accession"), log,
+                          threads=settings.SRNATOOLBOX_META_THREADS * settings.SRNATOOLBOX_THREADS, env=env)
+    except Exception as exc:  # noqa: BLE001
+        log(f"contamination check failed: {exc}")
 
 
 # ---------------------------------------------------------------------------

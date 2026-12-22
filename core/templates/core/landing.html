@@ -1,10 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Bioinformatics UGR · Services{% endblock %}
+{% load static %}
+{% block title %}Services · EGBG · University of Granada{% endblock %}
 {% block content %}
-<section class="py-4">
-  <h1 class="h2">Bioinformatics services</h1>
-  <p class="text-secondary">Web tools and databases from the bioinformatics group of the University of Granada.
-    This page is a placeholder: the full presentation of our services and the group follows soon.</p>
+<section class="landing-head py-4">
+  <img class="landing-logo" src="{% static 'core/img/egbg_logo.png' %}" width="280" height="245"
+       alt="EGBG – Evolutionary Genomics and Bioinformatics Group, University of Granada">
+  <div>
+    <h1 class="h2">Bioinformatics services</h1>
+    <p class="text-secondary">Web tools and databases from the
+      <a href="https://alu.ugr.es/bioinfo/">Evolutionary Genomics and Bioinformatics Group</a> of the University of Granada.
+      This page is a placeholder: the full presentation of our services and the group follows soon.</p>
+  </div>
 </section>
 <div class="row g-4">
   <div class="col-md-6 col-lg-4">

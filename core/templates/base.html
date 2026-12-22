@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Bioinformatics UGR{% endblock %}</title>
+  <title>{% block title %}EGBG · University of Granada{% endblock %}</title>
+  <link rel="icon" type="image/png" href="{% static 'core/img/favicon.png' %}">
   <link rel="stylesheet" href="{% static 'vendor/bootstrap/bootstrap.min.css' %}">
   <link rel="stylesheet" href="{% static 'core/site.css' %}">
   {% block head %}{% endblock %}
@@ -11,7 +12,9 @@
 <body hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'>
   <nav class="navbar navbar-expand-md site-nav">
     <div class="container-fluid">
-      {% block brand %}<a class="navbar-brand" href="{% url 'core:landing' %}">Bioinformatics UGR</a>{% endblock %}
+      {% block brand %}<a class="navbar-brand d-flex align-items-center gap-2" href="{% url 'core:landing' %}">
+        <img class="brand-logo" src="{% static 'core/img/egbg_mark.png' %}" alt="" width="66" height="32">
+        <span class="d-none d-sm-inline">Evolutionary Genomics and Bioinformatics Group</span><span class="d-sm-none">EGBG</span></a>{% endblock %}
       <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainnav" aria-controls="mainnav" aria-expanded="false" aria-label="Toggle navigation">
         <span class="navbar-toggler-icon"></span>
       </button>
@@ -26,7 +29,8 @@
   </main>
   <footer class="site-footer">
     <div class="container-fluid d-flex flex-wrap justify-content-between gap-2">
-      <span>Bioinformatics group · University of Granada</span>
+      <span><a class="footer-group" href="https://alu.ugr.es/bioinfo/"><img src="{% static 'core/img/egbg_mark.png' %}" alt=""
+        width="41" height="20"> Evolutionary Genomics and Bioinformatics Group</a> · University of Granada</span>
       <span><a href="{% url 'core:landing' %}">All services</a></span>
     </div>
   </footer>

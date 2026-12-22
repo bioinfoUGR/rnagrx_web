@@ -14,6 +14,10 @@ main { flex: 1 0 auto; }
 
 .site-footer { border-top: 1px solid #dde2e7; background: #fff; padding: .75rem 0; color: var(--site-muted); font-size: .875rem; }
 .site-footer a { color: inherit; }
+.site-footer .footer-group img { vertical-align: -4px; }
+.landing-head { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem 2.5rem; }
+.landing-head > div { flex: 1 1 20rem; }
+.landing-logo { max-width: 100%; height: auto; }
 
 .service-card { border: 1px solid #dde2e7; transition: box-shadow .15s, border-color .15s; color: inherit; }
 .service-card:hover { border-color: var(--site-accent); box-shadow: 0 .25rem .75rem rgba(31, 95, 139, .12); }

@@ -38,6 +38,9 @@ accesslog = str(SITE_ROOT / "logs" / "gunicorn_access.log")
 errorlog = str(SITE_ROOT / "logs" / "gunicorn_error.log")
 loglevel = "info"
 proc_name = "rnagrx_web"
+# gunicorn >= 24: no control socket (gunicornc, not used here); by default it is put into $HOME,
+# which www-data cannot write under supervisor ("Control server error: Permission denied: /root/.gunicorn")
+control_socket_disable = True
 
 
 WARM_TEMPLATES = ["core/landing.html", "misra/home.html", "misra/browse.html", "misra/cart.html",

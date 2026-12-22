@@ -69,6 +69,24 @@ class BrowseViewTests(TestCase):
         body = r.content.decode()
         self.assertLess(body.index("Homo sapiens"), body.index("Mus musculus"))
 
+    def test_taxonomy_search_finds_other_levels(self):
+        url = reverse("misra:taxonomy")
+        # Kingdom tab: no kingdom is called "musc", but an organism is
+        r = self.client.get(url + "?term=musc", HTTP_HX_REQUEST="true")
+        self.assertContains(r, "at other levels")
+        self.assertContains(r, "Mus musculus")
+        self.assertContains(r, "No kingdom matches")
+        self.assertContains(r, "?f_organism=Mus+musculus")  # link to its experiments
+        self.assertNotContains(r, "Homo sapiens")
+        # a higher level from the Organism tab, with its lineage and counts
+        r = self.client.get(url + "?rank=organism&term=Metazoa", HTTP_HX_REQUEST="true")
+        self.assertContains(r, "f_tax_kingdom=Metazoa&amp;rank=tax_phylum")  # drill into it
+        self.assertContains(r, "5 experiments")
+        # only below the current path
+        r = self.client.get(url + "?f_tax_kingdom=Viridiplantae&rank=organism&term=musc", HTTP_HX_REQUEST="true")
+        self.assertNotContains(r, "at other levels")
+        self.assertNotContains(r, "Mus musculus")
+
     def test_explore(self):
         self.assertContains(self.client.get(reverse("misra:explore")), "Homo sapiens")
 

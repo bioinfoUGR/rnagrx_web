@@ -26,7 +26,7 @@
   {% for r, v in path %}<input type="hidden" name="f_{{ r }}" value="{{ v }}">{% endfor %}
   <div class="action-bar">
     <input class="form-control form-control-sm tax-search no-submit" type="search" name="term" form="tax-term"
-           value="{{ term }}" placeholder="Search {{ rank_label|lower }} names{% if show_lineage %} or lineage{% endif %}…"
+           value="{{ term }}" placeholder="Search taxon names (all levels)…"
            aria-label="Search the table"
            hx-get="{{ tax_url }}" hx-vals='{"rank": "{{ rank }}"}' hx-include="#taxsel input[type=hidden]"
            hx-trigger="input changed delay:300ms, search" hx-target="#tax-table" hx-select="#tax-table" hx-swap="outerHTML"
@@ -39,6 +39,22 @@
   </div>
 
   <div id="tax-table">
+  {% if other_hits %}
+  <div class="tax-other-hits border rounded px-3 py-2 mb-2">
+    <p class="small text-secondary mb-1">“{{ term }}” at other levels{% if n_other_hits > other_hits|length %} (first {{ other_hits|length }} of {{ n_other_hits|intcomma }}){% endif %}:</p>
+    <ul class="list-unstyled mb-0">
+      {% for h in other_hits %}
+      <li>
+        {% if h.drill %}<a href="{{ tax_url }}?{{ h.drill }}" hx-get="{{ tax_url }}?{{ h.drill }}" hx-target="#taxonomy"
+           hx-push-url="true" title="Show the next level within {{ h.value }}">{% endif %}<span class="{% if h.rank == 'organism' or h.rank == 'tax_genus' %}fst-italic{% endif %}">{{ h.value }}</span>{% if h.drill %}</a>{% endif %}
+        <span class="badge text-bg-light border">{{ h.rank_label|lower }}</span>
+        {% if h.lineage %}<span class="small text-secondary">{{ h.lineage|join:" › " }}</span>{% endif %}
+        <span class="small">· {% if h.rank != 'organism' %}{{ h.organisms|intcomma }} organism{{ h.organisms|pluralize }} · {% endif %}<a href="{{ browse_url }}?{{ h.browse }}" title="Show these experiments">{{ h.experiments|intcomma }} experiment{{ h.experiments|pluralize }}</a></span>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
   <p class="small text-secondary mb-1">{{ n_rows|intcomma }}{% if term %} of {{ n_all|intcomma }}{% endif %} {{ rank_label|lower }}{{ n_rows|pluralize:" taxon, taxa" }}{% if not is_organism %} · click a name for the next level{% endif %}</p>
   {% if rows %}
   <div class="table-responsive">
@@ -74,7 +90,7 @@
   </div>
   {% if n_rows > limit %}<p class="small text-secondary">First {{ limit }} of {{ n_rows|intcomma }} rows shown; search to narrow down.</p>{% endif %}
   {% else %}
-  <div class="no-results"><h2 class="h5">No taxa match “{{ term }}”.</h2></div>
+  <div class="no-results"><h2 class="h5">No {{ rank_label|lower }} matches “{{ term }}”{% if other_hits %}; see the other levels above{% endif %}.</h2></div>
   {% endif %}
   </div>
 </form>

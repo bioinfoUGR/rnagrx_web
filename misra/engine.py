@@ -291,5 +291,38 @@ class Catalog:
             })
         return out
 
+    def taxon_search(self, mask: np.ndarray, ranks: list[str], term: str, all_ranks: list[str],
+                     limit: int = 20) -> tuple[list[dict], int]:
+        """Taxa of any of `ranks` whose name contains `term` (case-insensitive), among the masked
+        experiments: rank, name, lineage (names of the higher `all_ranks`), organisms, experiments.
+        Exact matches first, then names starting with the term, then by experiments.
+        Returns (at most `limit` hits, number of all hits)."""
+        t = term.casefold()
+        hits = []
+        for rank in ranks:
+            vocab = self.vocab[rank]
+            matching = [i for i, v in enumerate(vocab) if v and t in str(v).casefold()]
+            if not matching:
+                continue
+            codes = self.codes[rank][mask]
+            n = len(vocab)
+            experiments = np.bincount(codes, minlength=n)
+            matching = [i for i in matching if experiments[i]]
+            if not matching:
+                continue
+            organisms = self._distinct_per(codes, mask, "organism", n)
+            positions = np.nonzero(mask)[0]
+            parents = all_ranks[:all_ranks.index(rank)]
+            for code in matching:
+                row = positions[np.argmax(codes == code)]  # one experiment of the taxon, for its lineage
+                lineage = [str(self.vocab[p][self.codes[p][row]]) for p in parents]
+                value = str(vocab[code])
+                folded = value.casefold()
+                order = (folded != t, not folded.startswith(t), -int(experiments[code]), folded)
+                hits.append((order, {"rank": rank, "value": value, "lineage": [v for v in lineage if v],
+                                     "organisms": int(organisms[code]), "experiments": int(experiments[code])}))
+        hits.sort(key=lambda h: h[0])
+        return [h for _, h in hits[:limit]], len(hits)
+
     def exp_ids(self, mask: np.ndarray) -> list[str]:
         return [str(x) for x in self.exp_id[mask]]

@@ -210,6 +210,7 @@ def facet_values(request, key):
 
 TAX_SORTS = ("name", "organisms", "studies", "experiments", "reads")
 TAX_TABLE_LIMIT = 1000
+TAX_OTHER_LIMIT = 20  # matches at other levels shown above the table
 
 
 @require_GET
@@ -257,6 +258,18 @@ def taxonomy(request):
         r["browse"] = urlencode([(f"f_{p}", v) for p, v in path] + [(f"f_{rank}", r["value"])])
         r["drill"] = (urlencode([(f"f_{p}", v) for p, v in path] + [(f"f_{rank}", r["value"]),
                                                                   ("rank", next_rank)]) if next_rank else None)
+    # The term is also looked for at the other levels below the current path, so a taxon is found
+    # without knowing its rank ("Lepidoptera" from the Kingdom tab).
+    other_hits, n_other_hits = [], 0
+    if term:
+        other_hits, n_other_hits = catalog.taxon_search(ev.mask, [r for r in ranks if r != rank], term, TAX_RANKS,
+                                                        limit=TAX_OTHER_LIMIT)
+        for h in other_hits:
+            base = [(f"f_{p}", v) for p, v in path] + [(f"f_{h['rank']}", h["value"])]
+            h["rank_label"] = FIELD_BY_KEY[h["rank"]].label
+            h["browse"] = urlencode(base)
+            below = TAX_RANKS.index(h["rank"]) + 1
+            h["drill"] = urlencode(base + [("rank", TAX_RANKS[below])]) if below < len(TAX_RANKS) else None
     crumbs = [{"rank": FIELD_BY_KEY[r].label, "value": v or "not assigned",
                "params": urlencode([(f"f_{p}", pv) for p, pv in path[:i + 1]])}
               for i, (r, v) in enumerate(path)]
@@ -276,6 +289,7 @@ def taxonomy(request):
         "total": ev.count, "browse_params": params(), "show_lineage": bool(parents) and rank != TAX_RANKS[0],
         "lineage_label": " › ".join(FIELD_BY_KEY[p].label for p in parents if p not in path_filters),
         "is_organism": rank == "organism",
+        "other_hits": other_hits, "n_other_hits": n_other_hits,
     }
     template = "misra/_taxonomy.html" if request.htmx and not request.htmx.history_restore_request \
         else "misra/taxonomy.html"

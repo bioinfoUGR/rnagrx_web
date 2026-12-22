@@ -43,7 +43,7 @@
  "protocols": {
   "BGI": {
    "adapter_R2": "AAGTCGGATCGTAGCCATGCTGAGGG",
-   "adapter_sequence": "AAGTCGGAGGCCAAGCGGTCTTAGGAAGACAA",
+   "adapter_sequence": "AGTCGGAGGCCAAGCGGTCTTAGGAAGACAA",
    "protocol_name": "BGI"
   },
   "Dplex": {

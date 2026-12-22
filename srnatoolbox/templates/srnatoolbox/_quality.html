@@ -1,4 +1,4 @@
-{% load humanize %}
+{% load humanize srnatoolbox_help %}
 <div class="quality mt-3">
 {% if q.protocol_warning %}{% with w=q.protocol_warning %}
 <div class="alert alert-warning" role="alert">
@@ -44,6 +44,7 @@
   {% if d.worst_features %}Most often in the worst quarter:
   {% for f, n in d.worst_features %}{{ f.label }} ({{ n }}){% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}
 </p>
+{% howto "quality" %}
 {% if d.any_nc %}
 <p class="small text-secondary">Values marked <span class="q-nc px-1">n/c</span> are not comparable: this job used
   other settings (read length or count limits, microRNA reference or alignment) than the background.</p>
@@ -53,7 +54,7 @@
 <table class="table table-sm results-table sortable quality-table" id="quality-key">
   <thead><tr>
     <th data-sort="text">Sample</th>
-    {% for f in d.key_columns %}<th data-sort="num" class="text-end">{{ f.label }}</th>{% endfor %}
+    {% for f in d.key_columns %}<th data-sort="num" class="text-end">{{ f.label }} {% info "q_"|add:f.key f.label %}</th>{% endfor %}
     <th data-sort="num" class="text-end" title="Features in the worst quarter of the comparison set">Worst quarter</th>
   </tr></thead>
   <tbody>{% for r in d.rows %}
@@ -72,7 +73,7 @@
   <table class="table table-sm results-table sortable quality-table" id="quality-all">
     <thead><tr>
       <th data-sort="text">Sample</th>
-      {% for f in d.all_columns %}<th data-sort="num" class="text-end">{{ f.label }}</th>{% endfor %}
+      {% for f in d.all_columns %}<th data-sort="num" class="text-end">{{ f.label }} {% info "q_"|add:f.key f.label %}</th>{% endfor %}
     </tr></thead>
     <tbody>{% for r in d.rows %}
       <tr><td data-value="{{ r.name }}">{{ r.name }}</td>
@@ -89,6 +90,32 @@
   <span class="q-typ px-1">typical</span> (close to the median) ·
   P = percentile in the comparison set; studies weighted by 1/√samples. Hover a value for details.
 </p>
+
+<section class="quality-plots mb-4" id="quality-plots">
+  <h3 class="h6 mt-4 mb-1">Your samples in the background</h3>
+  <p class="small text-secondary mb-2">Grey bar: middle half of the {{ q.background.n|intcomma }} samples of the comparison
+    set (P25–P75), line: P5–P95, dark tick: median. Dots: your {{ d.rows|length }} sample{{ d.rows|length|pluralize }};
+    hover for the value, click for the sample page.</p>
+  <div class="d-flex flex-wrap gap-3 align-items-center mb-2 small">
+    <label class="d-flex gap-2 align-items-center">Section
+      <select class="form-select form-select-sm w-auto" id="q-sec">
+        <option value="__key">Key features</option>
+        {% for s in plot.sections %}<option value="{{ s }}">{{ s }}</option>{% endfor %}
+      </select></label>
+    <label class="d-flex gap-1 align-items-center"><input class="form-check-input mt-0" type="checkbox" id="q-log"> log scale</label>
+    {% if plot.group_column %}<label class="d-flex gap-1 align-items-center"><input class="form-check-input mt-0" type="checkbox" id="q-groups">
+      colour dots by {{ plot.group_column }}</label>{% endif %}
+  </div>
+  <div id="q-strips"><noscript>The plots need JavaScript; the tables above hold the same values.</noscript></div>
+  <div class="q-legend-row small" id="q-legend"></div>
+  <details class="mt-3">
+    <summary>Heatmap (all features)</summary>
+    <p class="small text-secondary mt-2 mb-1">Samples × all features, coloured by the same quarters; click a cell for the
+      sample page.</p>
+    <div id="q-heatmap"></div>
+  </details>
+  {{ plot|json_script:"quality-plot-data" }}
+</section>
 
 <p class="small mb-1">Downloads:
   {% for kind, label in downloads.items %}<a href="{% url 'srnatoolbox:quality_download' job.slug kind %}" title="{{ label }}">{{ kind }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}

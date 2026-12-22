@@ -5,6 +5,7 @@ import io
 
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.views.decorators.http import require_GET, require_http_methods
 
 from jobs.models import Job
@@ -42,7 +43,9 @@ def quality_view(request, slug):
                "min_set": quality.MIN_SET, "type_label": quality.type_label(q.get("choice", {}).get("type", ""))}
     if "background" in q:
         bg = q["background"]
-        context.update(n_failed_bg=bg.n_failed, n_all_bg=bg.n_all, bg_date=q["table"].date)
+        context.update(n_failed_bg=bg.n_failed, n_all_bg=bg.n_all, bg_date=q["table"].date,
+                       plot=quality.plot_data(q, job, lambda name: reverse("srnatoolbox:job_sample",
+                                                                           args=[job.slug, name])))
     return render(request, "srnatoolbox/_quality.html", context)
 
 
@@ -120,3 +123,25 @@ def quality_download(request, slug, kind):
     response = HttpResponse(text, content_type="text/tab-separated-values; charset=utf-8")
     response["Content-Disposition"] = f'attachment; filename="{job.slug}_{kind}"'
     return response
+
+
+@require_http_methods(["GET", "POST"])
+def sample_quality_view(request, slug, name):
+    """Quality section of a sample page (loaded by HTMX). POST sets the sample's own sample type ("job": none)."""
+    job = _job(slug)
+    if name not in {s["name"] for s in job.inputs.get("samples", [])}:
+        raise Http404
+    if request.method == "POST":
+        stype = request.POST.get("type", "job")[:200]
+        quality.save_sample_type(job, name, None if stype == "job" else stype)
+    q = quality.assess_sample(job, name)
+    context = {"job": job, "name": name, "q": q, "citation": CITATION,
+               "job_type_label": quality.type_label(q.get("job_type", "")) or "not specified"}
+    if "row" in q:
+        r, bg = q["row"], q["background"]
+        integ = r["assess"][qc.INTEGRITY.key]
+        context.update(table=quality.sample_table(q), hints=quality.hints(q), bg_date=q["table"].date,
+                       rated=sum(a.score is not None for k, a in r["assess"].items() if k not in r["not_comparable"]),
+                       integrity=quality.fmt(qc.INTEGRITY.key, integ.value),
+                       integrity_median=quality.fmt(qc.INTEGRITY.key, integ.median), n_failed_bg=bg.n_failed)
+    return render(request, "srnatoolbox/_sample_quality.html", context)

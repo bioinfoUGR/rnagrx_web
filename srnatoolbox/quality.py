@@ -232,9 +232,26 @@ def load_choice(job) -> dict:
 
 
 def save_choice(job, choice: dict) -> None:
+    """Saves the job's type and set; per-sample types ("samples": {name: type}) are kept unless given."""
     d = _qc_dir(job)
     d.mkdir(exist_ok=True)
-    (d / CHOICE_FILE).write_text(json.dumps(choice))
+    out = {"type": choice.get("type", ""), "set": choice.get("set", "")}
+    own = choice.get("samples", load_choice(job).get("samples"))
+    if own:
+        out["samples"] = own
+    (d / CHOICE_FILE).write_text(json.dumps(out))
+
+
+def save_sample_type(job, name: str, stype: str | None) -> None:
+    """A sample's own sample type (None: use the job's)."""
+    c = load_choice(job)
+    own = dict(c.get("samples") or {})
+    if stype is None:
+        own.pop(name, None)
+    else:
+        own[name] = stype
+    c["samples"] = own
+    save_choice(job, c)
 
 
 def not_comparable(sample: dict, mirdb: str) -> set[str]:
@@ -364,3 +381,119 @@ def display(q: dict) -> dict:
             "n_failed": sum(r["failed"] for r in rows),
             "worst_features": [(qc.FEATURE[k], n) for k, n in q["worst_by_feature"][:4]],
             "any_nc": any(r["not_comparable"] for r in rows)}
+
+
+def plot_data(q: dict, job, sample_url) -> dict:
+    """Data of the distribution strips and the heatmap (quality.js). sample_url(name) -> link of a sample page."""
+    if "rows" not in q:
+        return {}
+    bg, label = q["background"], q["set"].label
+    keys = [f.key for f in qc.FEATURES] + [qc.INTEGRITY.key]
+    keys.sort(key=lambda k: [f.section for f in qc.FEATURES].index(qc.FEATURE[k].section))
+    feats = []
+    for k in keys:
+        f, dist = qc.FEATURE[k], bg.dist[k]
+        qs = [dist.quantile(x) for x in (0.05, 0.25, 0.5, 0.75, 0.95)] if len(dist) else [None] * 5
+        feats.append({"key": k, "label": f.label, "section": f.section, "good": f.good, "unit": f.unit, "q": qs,
+                      "qtxt": [fmt(k, v) for v in qs], "key_column": k in KEY_COLUMNS})
+    columns = job.inputs.get("columns") or []
+    group_col = columns[0] if columns else ""
+    groups = {s["name"]: (s.get("annotations") or {}).get(group_col, "") for s in job.inputs.get("samples", [])}
+    samples = []
+    for r in sorted(q["rows"], key=lambda r: (-r["worst"], r["name"])):
+        v, c, t = {}, {}, {}
+        for k in keys:
+            a = r["assess"][k]
+            cls, tip = describe(k, a, k in r["not_comparable"], label, bg.n)
+            v[k] = None if a.value is None or (isinstance(a.value, float) and not math.isfinite(a.value)) else a.value
+            c[k] = cls.removeprefix("q-")
+            t[k] = f"{fmt(k, a.value)} · {tip}"
+        samples.append({"name": r["name"], "group": groups.get(r["name"], ""), "url": sample_url(r["name"]),
+                        "failed": r["failed"], "v": v, "c": c, "t": t})
+    return {"set": label, "n": bg.n, "group_column": group_col, "features": feats, "samples": samples,
+            "sections": list(dict.fromkeys(f["section"] for f in feats))}
+
+
+# --- sample page ---------------------------------------------------------------------------------------------------
+
+def assess_sample(job, name: str) -> dict:
+    """The quality of one sample: the job's assessment with the sample's own type if it has one.
+    {"error"} or the assess() dict plus "row", "own_type" (None = job setting) and "job_type"."""
+    c = load_choice(job)
+    own = (c.get("samples") or {}).get(name)
+    choice = {"type": c.get("type", ""), "set": c.get("set", "")} if own is None else {"type": own, "set": ""}
+    q = assess(job, choice)
+    q["own_type"] = own
+    q["job_type"] = c.get("type", "")
+    if "rows" in q:
+        q["row"] = next((r for r in q["rows"] if r["name"] == name), None)
+        if q["row"] is None:
+            return {"error": "This sample has no results.", "types": q["types"], "choice": q["choice"],
+                    "own_type": own, "job_type": q["job_type"]}
+    return q
+
+
+def _bad(r: dict, key: str, below: float = 25.0) -> bool:
+    a = r["assess"].get(key)
+    return bool(a and key not in r["not_comparable"] and a.score is not None and not a.typical and a.score < below)
+
+
+def _high(r: dict, key: str, above: float = 90.0) -> bool:
+    a = r["assess"].get(key)
+    return bool(a and key not in r["not_comparable"] and a.pct is not None and a.pct >= above)
+
+
+def hints(q: dict) -> list[str]:
+    """Rule-based hints for one sample (shown only when a pattern matches)."""
+    r, n = q["row"], q["background"].n
+    a = r["assess"]
+    v = lambda k: fmt(k, a[k].value)  # noqa: E731
+    label = lambda k: qc.FEATURE[k].label  # noqa: E731
+    out = []
+    if r["failed"]:
+        core = [label(k) for k in qc.CORE if _bad(r, k, qc.WORST)]
+        out.append(f"This sample looks failed: {', '.join(core)} among the worst {qc.WORST:.0f} % of the comparison "
+                   f"set. Consider leaving it out of differential expression.")
+    degraded = [k for k in ("dimers_pct", "ultrashort_pct", "short_pct", "fragment_pct", "long_rna_pct", "integrity")
+                if _bad(r, k)]
+    if len(degraded) >= 2:
+        out.append(f"{', '.join(label(k) + ' ' + v(k) for k in degraded)} are in the worst quarter: typical of "
+                   f"degraded RNA or low RNA input.")
+    if _bad(r, "mirna_pct") and _high(r, "trna_pct"):
+        out.append(f"Low microRNA share ({v('mirna_pct')}) with a high tRNA share ({v('trna_pct')}): tRNA fragments "
+                   f"dominate the library.")
+    elif _bad(r, "mirna_pct") and _bad(r, "rrna_pct"):
+        out.append(f"Low microRNA share ({v('mirna_pct')}) with a high rRNA share ({v('rrna_pct')}): rRNA fragments "
+                   f"dominate the library, often a sign of degradation.")
+    for k in ("bacteria_pct", "virus_pct"):
+        if _bad(r, k, 10.0):
+            out.append(f"{label(k)} {v(k)} (more than {100 - a[k].score:.0f} % of the {n:,} background samples): "
+                       f"check for contamination of the sample or reagents.")
+    if _bad(r, "genome_pct", 10.0):
+        out.append(f"Only {v('genome_pct')} of the reads map to the genome: check the species, or contamination.")
+    if _bad(r, "no_adapter_pct", 10.0):
+        out.append(f"Many reads without adapter ({v('no_adapter_pct')}): the protocol or adapter may be wrong, or "
+                   f"the reads were trimmed already (choose “adapter trimmed” then).")
+    if _bad(r, "hemolysis", 10.0):
+        out.append(f"High hemolysis ratio ({v('hemolysis')}): red blood cell microRNAs (miR-451a) are raised; check "
+                   f"the sample for hemolysis.")
+    if _bad(r, "raw_reads", 10.0):
+        out.append(f"Few raw reads ({v('raw_reads')}): low-abundance microRNAs may be missed.")
+    return out
+
+
+def sample_table(q: dict) -> list[dict]:
+    """[{"section", "rows": [{"label", "value", "score", "cls", "text", "median"}]}] for the sample page."""
+    r, bg, set_label = q["row"], q["background"], q["set"].label
+    keys = [f.key for f in qc.FEATURES] + [qc.INTEGRITY.key]
+    keys.sort(key=lambda k: [f.section for f in qc.FEATURES].index(qc.FEATURE[k].section))
+    sections: dict[str, list] = {}
+    for k in keys:
+        a = r["assess"][k]
+        cls, text = describe(k, a, k in r["not_comparable"], set_label, bg.n)
+        bar = a.score if a.score is not None else a.pct
+        sections.setdefault(qc.FEATURE[k].section, []).append({
+            "key": k, "label": qc.FEATURE[k].label, "value": fmt(k, a.value), "cls": cls, "text": text.split(": ", 1)[-1],
+            "bar": None if bar is None or cls == "q-nc" else round(bar), "scored": a.score is not None,
+            "median": fmt(k, a.median)})
+    return [{"section": s, "rows": rows} for s, rows in sections.items()]

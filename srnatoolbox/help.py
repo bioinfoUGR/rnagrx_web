@@ -81,3 +81,70 @@ HOWTO: dict[str, tuple[str, str]] = {
                    "significant ones (by FDR and fold change) are coloured. Dots high and far to the side are "
                    "strongly and consistently changed.", DE_OUTPUT),
 }
+
+# Quality (mirnaQC) features: key "q_<feature>". Percentiles compare with the miSRA samples of the comparison set.
+QUALITY_INFO: dict[str, str] = {
+    "raw_reads": "Reads in the input file(s) of the sample (sequencing depth).",
+    "reads_pct": "Share of the raw reads that remain after adapter trimming and the length and read-count filters, "
+                 "i.e. the reads that are profiled.",
+    "mirna_pct": "Share of the reads in analysis assigned to mature microRNAs (multi-mapping reads shared out).",
+    "mirnas_detected": "Mature microRNAs with at least one read.",
+    "mirnas_detected10": "Mature microRNAs with at least 10 reads; less sensitive to single reads than ≥ 1.",
+    "dimers_pct": "Share of the raw reads that consist of adapter only (adapter dimers): high with low RNA input.",
+    "ultrashort_pct": "Share of the raw reads shorter than 15 nt after trimming; mostly RNA fragments.",
+    "short_pct": "Share of the reads in analysis of 15–17 nt: fragments rather than microRNAs.",
+    "rrna_pct": "Share of the reads in analysis from rRNA (including mitochondrial rRNA); high values often mean "
+                "degraded RNA.",
+    "trna_pct": "Share of the reads in analysis from tRNA. Natural in some samples (tRNA fragments in serum, "
+                "plasma, sperm), so it has no better or worse direction.",
+    "unassigned_pct": "Share of the reads in analysis not assigned to any reference.",
+    "no_adapter_pct": "Share of the raw reads in which no adapter was found. High values point to a wrong protocol or "
+                      "adapter, or to reads that were trimmed already.",
+    "reads_per_unique": "Reads in analysis per distinct sequence: high when a few sequences dominate.",
+    "top1_pct": "Share of the microRNA reads taken by the most expressed microRNA.",
+    "top5_pct": "Share of the microRNA reads taken by the 5 most expressed microRNAs.",
+    "top20_pct": "Share of the microRNA reads taken by the 20 most expressed microRNAs.",
+    "n50": "Fewest microRNAs that together hold 50 % of the microRNA reads; low values mean a few microRNAs dominate.",
+    "n75": "Fewest microRNAs that together hold 75 % of the microRNA reads.",
+    "n95": "Fewest microRNAs that together hold 95 % of the microRNA reads.",
+    "peak_pct": "Share of the reads in analysis of 21–23 nt, the length of most microRNAs.",
+    "length_mode": "The most frequent read length after trimming.",
+    "umi_dup_pct": "Share of the adapter-trimmed reads removed as PCR duplicates (same UMI and sequence); only with "
+                   "UMI kits.",
+    "fragment_pct": "Of the reads of 15–24 nt, the share of 15–19 nt: shifts towards short reads when RNA is degraded.",
+    "long_rna_pct": "Share of the reads in analysis from long RNAs (rRNA, mRNA, lncRNA, introns and others): "
+                    "degradation fragments.",
+    "lv3p_pct": "Share of the microRNA reads with a shorter or longer 3′ end than the reference. Raised by "
+                "exonuclease activity in degraded samples.",
+    "lv5p_pct": "Share of the microRNA reads with a different 5′ end than the reference.",
+    "nucvar_pct": "Share of the microRNA reads with a nucleotide difference from the reference; a proxy of "
+                  "sequencing and RT errors.",
+    "nta_a_pct": "Share of the microRNA reads with a non-templated A added at the 3′ end (natural modification).",
+    "nta_u_pct": "Share of the microRNA reads with a non-templated U added at the 3′ end (natural modification).",
+    "mirna_antisense_pct": "Share of the microRNA reads on the opposite strand of the microRNA; high values point to "
+                           "a library or strand problem.",
+    "long_antisense_pct": "Share of the long-RNA fragment reads on the antisense strand.",
+    "hemolysis": "log2 ratio of miR-451a (red blood cells) to miR-23a-3p (stable in plasma). Higher values mean "
+                 "more hemolysis; meaningful for blood samples.",
+    "genome_pct": "Share of the reads in analysis that map to the species genome without mismatch.",
+    "bacteria_pct": "Share of the reads in analysis that do not map to the genome but to bacterial genomes.",
+    "virus_pct": "Share of the reads in analysis that map to neither genome nor bacteria but to viral genomes.",
+    "integrity": "Mean score (0 = worst, 100 = best) of short fragments, long-RNA fragments and microRNA 3′ and "
+                 "5′ variants in the comparison set. Low values suggest degraded RNA.",
+}
+INFO.update({f"q_{k}": (v, BENCH_OUTPUT) for k, v in QUALITY_INFO.items()})
+
+HOWTO.update({
+    "quality": ("Each sample is compared with miSRA samples of the same species, microRNA reference and, if you "
+                "choose it, sample type and protocol. The percentile P says how many samples of the comparison set "
+                "have a lower value; colours are oriented so that green is the better and red the worse quarter, "
+                "whichever direction is better for the feature. Values within a small margin of the median count "
+                "as typical. Samples with 3 or more core features in the worst 10 % look failed; such samples are "
+                "also left out of the comparison sets. Studies are weighted by 1/√samples so that large studies do "
+                "not dominate. Values marked n/c come from other settings than the background and are not compared.",
+                BENCH_OUTPUT),
+    "sample_quality": ("Each feature of this sample against the comparison set: the score is 100 when the value is "
+                       "better than all samples, 0 when worse than all. Hints appear when several features point to "
+                       "the same cause, e.g. degraded RNA or contamination. Choose another sample type here if this "
+                       "sample differs from the rest of the job.", BENCH_OUTPUT),
+})

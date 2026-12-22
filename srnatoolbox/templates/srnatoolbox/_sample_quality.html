@@ -1,0 +1,56 @@
+{% load humanize srnatoolbox_help %}
+<div class="quality mt-3">
+<form class="row g-2 align-items-end mb-3" hx-post="{% url 'srnatoolbox:sample_quality' job.slug name %}" hx-trigger="change"
+      hx-target="#sample-quality-content" hx-swap="innerHTML">
+  <div class="col-sm-8 col-lg-5">
+    <label class="form-label small mb-1" for="sq-type">Sample type for this sample</label>
+    <select class="form-select form-select-sm" id="sq-type" name="type">
+      <option value="job"{% if q.own_type is None %} selected{% endif %}>Use job setting ({{ job_type_label }})</option>
+      {% for t in q.types %}<option value="{{ t.key }}"{% if q.own_type is not None and t.key == q.own_type %} selected{% endif %}>{{ t.label }} ({{ t.n|intcomma }})</option>{% endfor %}
+    </select>
+  </div>
+  <noscript><div class="col-auto"><button class="btn btn-sm btn-primary">Apply</button></div></noscript>
+</form>
+
+{% if q.error %}
+<div class="alert alert-info" role="note">{{ q.error }}</div>
+{% else %}
+<p class="mb-2">
+  <strong>{{ q.row.worst }} of {{ rated }} rated features in the worst quarter</strong>{% if q.row.failed %}
+  <span class="badge text-bg-danger">failed</span>{% endif %}.
+  Compared with <strong>{{ q.set.label }}</strong>: {{ q.background.n|intcomma }} miSRA samples from
+  {{ q.background.n_studies|intcomma }} studies (background of {{ bg_date }}{% if n_failed_bg %}, failed samples left out{% endif %}).
+  Integrity index {{ integrity }} (background median {{ integrity_median }}).
+</p>
+
+{% if hints %}
+<div class="alert alert-light border mb-3" role="note">
+  <div class="fw-semibold mb-1">Hints</div>
+  <ul class="mb-0 ps-3">{% for h in hints %}<li>{{ h }}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+{% howto "sample_quality" %}
+<div class="table-responsive">
+<table class="table table-sm results-table quality-table sample-quality-table">
+  <thead><tr><th>Feature</th><th class="text-end">Value</th><th class="sq-score">Score (100 = best)</th>
+    <th>Compared with the background</th><th class="text-end">Median</th></tr></thead>
+  {% for s in table %}<tbody>
+    <tr class="table-light"><th colspan="5" class="small text-uppercase text-secondary">{{ s.section }}</th></tr>
+    {% for r in s.rows %}<tr>
+      <td>{{ r.label }} {% info "q_"|add:r.key r.label %}</td>
+      <td class="text-end text-nowrap {{ r.cls }}">{{ r.value }}</td>
+      <td class="sq-score">{% if r.bar is not None %}<div class="sq-bar{% if not r.scored %} sq-neutral{% endif %}" role="img"
+          aria-label="{% if r.scored %}score {{ r.bar }}{% else %}percentile {{ r.bar }}{% endif %}"><span class="{{ r.cls }}" style="width:{{ r.bar }}%"></span></div>{% endif %}</td>
+      <td class="small">{{ r.text }}</td>
+      <td class="text-end text-nowrap">{{ r.median }}</td>
+    </tr>{% endfor %}
+  </tbody>{% endfor %}
+</table>
+</div>
+<p class="small text-secondary">Score: 100 = better than all samples of the comparison set, 0 = worse than all.
+  Grey bars: features without a better or worse direction; the bar shows the percentile.
+  Downloads for all samples are on the job's Quality tab.</p>
+{% endif %}
+<p class="small text-secondary">Method: mirnaQC, {{ citation }}.</p>
+</div>

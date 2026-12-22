@@ -108,3 +108,26 @@ details.howto > p { margin: .35rem 0 0; max-width: 60rem; }
 .quality-table td.q-good, .quality-table td.q-fair, .quality-table td.q-poor, .quality-table td.q-bad { color: #1f2933; }
 .quality-table th { white-space: normal; min-width: 5.5rem; vertical-align: bottom; }
 tr.q-failed > td:first-child { border-left: 3px solid #b42318; }
+
+/* Quality tab: distribution strips (mirnaQC) */
+.q-strip { display: grid; grid-template-columns: minmax(0, 15rem) minmax(0, 1fr); gap: 1rem; align-items: center;
+  border-top: 1px solid #eef0f3; padding: .6rem 0; }
+.q-track { position: relative; height: 56px; }
+.q-whisker { position: absolute; top: 27px; height: 2px; background: #8a96a3; }
+.q-box { position: absolute; top: 16px; height: 24px; background: #dde2e7; border-radius: 3px; }
+.q-median { position: absolute; top: 12px; height: 32px; width: 3px; margin-left: -1px; background: #3b444d; }
+.q-dot { position: absolute; width: 10px; height: 10px; margin-left: -7px; border-radius: 50%;
+  border: 2px solid #fff; box-sizing: content-box; }
+.q-dot:hover, .q-dot:focus { outline: 2px solid #1f2a33; z-index: 2; }
+.q-axis { display: flex; justify-content: space-between; font-size: .75rem; color: #52606d;
+  font-variant-numeric: tabular-nums; }
+.q-legend-row { display: flex; flex-wrap: wrap; gap: 1rem; border-top: 1px solid #eef0f3; padding-top: .6rem; }
+.q-leg { display: inline-flex; gap: .4rem; align-items: center; }
+.q-leg span { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+@media (max-width: 576px) { .q-strip { grid-template-columns: minmax(0, 1fr); gap: .25rem; } }
+.sq-score { width: 9rem; }
+.sq-bar { height: 10px; background: #eef0f3; border-radius: 5px; overflow: hidden; margin-top: .35rem; }
+.sq-bar span { display: block; height: 100%; border-radius: 5px; }
+.sq-bar span.q-good { background: #2e8b57; } .sq-bar span.q-fair { background: #c9a227; }
+.sq-bar span.q-poor { background: #e07b28; } .sq-bar span.q-bad { background: #b8322a; }
+.sq-bar span.q-typ, .sq-bar.sq-neutral span { background: #8a96a3; }

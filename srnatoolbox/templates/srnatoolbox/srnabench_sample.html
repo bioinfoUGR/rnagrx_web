@@ -27,6 +27,7 @@
   <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-mirna" type="button" role="tab">microRNAs</button></li>
   {% if report.trnas %}<li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-trna" type="button" role="tab">tRNAs</button></li>{% endif %}
   {% if report.libs %}<li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-libs" type="button" role="tab">Other RNA classes</button></li>{% endif %}
+  <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-quality" type="button" role="tab">Quality (mirnaQC)</button></li>
   <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-files" type="button" role="tab">Files</button></li>
 </ul>
 <div class="tab-content">
@@ -117,6 +118,10 @@
   </div>
   {% endif %}
 
+  <div class="tab-pane fade" id="tab-quality" role="tabpanel">
+    <div id="sample-quality-content" hx-get="{% url 'srnatoolbox:sample_quality' job.slug name %}" hx-trigger="intersect once"
+         hx-swap="innerHTML"><p class="text-secondary mt-3">Comparing with the miSRA background …</p></div>
+  </div>
   <div class="tab-pane fade" id="tab-files" role="tabpanel">
     <section class="card mt-3"><div class="card-body">
       <h2 class="h5 mb-1">Files of this sample</h2>

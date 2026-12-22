@@ -50,7 +50,27 @@ class Parent:
             annotations = current.get(s["name"]) or {}
             self.samples.append({"name": s["name"], "annotations": annotations, "reads": st["reads"],
                                  "mirna_pct": st["mirna_pct"], "flags": list(st.get("flags", []))})
+        self._quality_flags()
         self.library_types = self._library_types()
+
+    def _quality_flags(self) -> None:
+        """Flags from the Quality (mirnaQC) tab: failed, or several core features in the worst quarter."""
+        from . import qc, quality
+        try:
+            q = quality.assess(self.job)
+        except Exception:  # noqa: BLE001 - the form works without them
+            return
+        rows = {r["name"]: r for r in q.get("rows", [])}
+        for s in self.samples:
+            r = rows.get(s["name"])
+            if r is None:
+                continue
+            if r["failed"]:
+                s["flags"].append("failed (mirnaQC)")
+                continue
+            core = sum(r["assess"][k].quartile == "bad" for k in qc.CORE if k not in r["not_comparable"])
+            if core >= 2:
+                s["flags"].append(f"{core} of {len(qc.CORE)} core features in the worst quarter (mirnaQC)")
 
     @property
     def usable(self) -> bool:

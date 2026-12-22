@@ -14,6 +14,7 @@ urlpatterns = [
     path("job/<str:slug>/file/<str:name>", job_views.job_file, {"app": "srnatoolbox"}, name="job_file"),
     path("job/<str:slug>/sample/<str:name>/", views_bench.sample_view, name="job_sample"),
     path("job/<str:slug>/sample/<str:name>/zip/", views_bench.sample_zip, name="job_sample_zip"),
+    path("job/<str:slug>/sample/<str:name>/quality/", views_quality.sample_quality_view, name="sample_quality"),
     path("job/<str:slug>/sample/<str:name>/file/<path:path>", views_bench.sample_file, name="job_sample_file"),
     path("job/<str:slug>/de/", views_de.srnade_view, name="srnade"),
     path("job/<str:slug>/de/pca/", views_de.srnade_pca, name="srnade_pca"),

@@ -173,6 +173,60 @@ class QualityTests(TestCase):
         self.assertEqual(page.status_code, 200)
         self.assertEqual(quality.load_choice(self.job)["type"], "")
 
+    def test_plot_data(self):
+        q = quality.assess(self.job, {"type": "biofluid:serum", "set": ""})
+        d = quality.plot_data(q, self.job, lambda n: f"/s/{n}")
+        self.assertEqual(len(d["samples"]), 3)
+        f = {x["key"]: x for x in d["features"]}["mirna_pct"]
+        self.assertEqual(len(f["q"]), 5)
+        self.assertLessEqual(f["q"][1], f["q"][3])
+        self.assertEqual(d["samples"][0]["name"], "bad")
+        self.assertEqual(d["samples"][0]["c"]["mirna_pct"], "bad")
+        json.dumps(d, allow_nan=False)  # valid JSON for the browser
+        page = self.client.get(reverse("srnatoolbox:quality", args=[self.job.slug]))
+        self.assertContains(page, 'id="quality-plot-data"')
+
+    def test_sample_quality(self):
+        url = reverse("srnatoolbox:sample_quality", args=[self.job.slug, "bad"])
+        page = self.client.get(url)
+        self.assertContains(page, "Use job setting")
+        self.assertContains(page, "looks failed")  # hints
+        self.assertContains(page, "Score (100 = best)")
+        page = self.client.post(url, {"type": "biofluid:plasma"})
+        self.assertContains(page, "Biofluid · plasma")
+        self.assertEqual(quality.load_choice(self.job)["samples"], {"bad": "biofluid:plasma"})
+        q = quality.assess_sample(self.job, "bad")
+        self.assertEqual(q["choice"]["type"], "biofluid:plasma")
+        self.assertEqual(q["row"]["name"], "bad")
+        # the job form keeps the sample's own type
+        self.client.post(reverse("srnatoolbox:quality", args=[self.job.slug]), {"type": "biofluid:serum"})
+        self.assertEqual(quality.load_choice(self.job)["samples"], {"bad": "biofluid:plasma"})
+        self.client.post(url, {"type": "job"})
+        self.assertEqual(quality.load_choice(self.job).get("samples", {}), {})
+        self.assertEqual(quality.assess_sample(self.job, "bad")["choice"]["type"], "biofluid:serum")
+        r = self.client.get(reverse("srnatoolbox:sample_quality", args=[self.job.slug, "nosuch"]))
+        self.assertEqual(r.status_code, 404)
+
+    def test_hints_good_sample(self):
+        q = quality.assess_sample(self.job, "good")
+        self.assertFalse(any("failed" in h for h in quality.hints(q)))
+        rows = [r for s in quality.sample_table(q) for r in s["rows"]]
+        self.assertEqual(len(rows), len(qc.FEATURES) + 1)
+
+    def test_srnade_flags(self):
+        from unittest import mock
+        from srnatoolbox import de
+        summary = {"samples": [{"name": n, "reads": 1e6, "mirna_pct": 40.0, "flags": []}
+                               for n in ("good", "bad", "short")]}
+        with mock.patch.object(de, "load_summary", return_value=summary):
+            parent = de.Parent(self.job)
+        flags = {s["name"]: s["flags"] for s in parent.samples}
+        self.assertEqual(flags["bad"], ["failed (mirnaQC)"])
+        self.assertEqual(flags["good"], [])
+        with mock.patch.object(de, "load_summary", return_value=summary), \
+                override_settings(SRNATOOLBOX_QC_DIR=self.tmp / "none"):
+            self.assertEqual(de.Parent(self.job).samples[1]["flags"], [])  # no background: no flags
+
     def test_downloads(self):
         for kind in quality_downloads():
             r = self.client.get(reverse("srnatoolbox:quality_download", args=[self.job.slug, kind]))

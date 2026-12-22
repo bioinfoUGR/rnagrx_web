@@ -465,3 +465,28 @@ class CleanupTests(Base):
         self.assertEqual(stalled.status, "failed")
         for d in (busy, empty, fresh):
             shutil.rmtree(d.directory(), ignore_errors=True)
+
+
+class TestsetCommandTests(TestCase):
+    def test_testset(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "mini"
+            folder.mkdir()
+            for n in ("a_L001_R1.fastq.gz", "b_L001_R1.fastq.gz"):
+                (folder / n).write_bytes(gzip.compress(FASTQ))
+            (folder / "samples.tsv").write_text("file\tname\tstate\tsex\n"
+                                                "a_L001_R1.fastq.gz\tctrl1\tcontrol\tF\n"
+                                                "b_L001_R1.fastq.gz\tpat1\tpatient\tM\n")
+            out = io.StringIO()
+            call_command("jobs_testset", str(folder), stdout=out)
+            ds = Dataset.objects.get(slug=out.getvalue().split(":")[0])
+            try:
+                self.assertEqual(ds.columns, ["state", "sex"])
+                s = {x.name: x.annotations for x in ds.samples.all()}
+                self.assertEqual(s, {"ctrl1": {"state": "control", "sex": "F"},
+                                     "pat1": {"state": "patient", "sex": "M"}})
+                self.assertTrue(all(f.status == DataFile.READY for f in ds.files.all()))
+                self.assertTrue((folder / "a_L001_R1.fastq.gz").is_file())  # test set untouched
+            finally:
+                shutil.rmtree(ds.directory(), ignore_errors=True)

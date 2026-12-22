@@ -119,7 +119,7 @@ tr.q-failed > td:first-child { border-left: 3px solid #b42318; }
 .q-dot { position: absolute; width: 10px; height: 10px; margin-left: -7px; border-radius: 50%;
   border: 2px solid #fff; box-sizing: content-box; }
 .q-dot:hover, .q-dot:focus { outline: 2px solid #1f2a33; z-index: 2; }
-.q-axis { display: flex; justify-content: space-between; font-size: .75rem; color: #52606d;
+.q-axis { text-align: center; font-size: .75rem; color: #52606d;
   font-variant-numeric: tabular-nums; }
 .q-legend-row { display: flex; flex-wrap: wrap; gap: 1rem; border-top: 1px solid #eef0f3; padding-top: .6rem; }
 .q-leg { display: inline-flex; gap: .4rem; align-items: center; }

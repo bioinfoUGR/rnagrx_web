@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   const COL = {good: "#2e8b57", fair: "#c9a227", poor: "#e07b28", bad: "#b8322a", typ: "#8a96a3",
-    neutral: "#52606d", nc: "#c8d3dd", none: "#c8d3dd"};
+    neutral: "#d5dae0", nc: "#c8d3dd", none: "#c8d3dd"};
   const WORD = {good: "best quarter", fair: "second quarter", poor: "third quarter", bad: "worst quarter",
     typ: "typical", neutral: "no better or worse direction"};
   const GROUPS = ["#1f5f8b", "#e08a2c", "#2a7f62", "#7b61a8", "#c47bb0", "#8fb9d9", "#6fb08f"];
@@ -50,8 +50,7 @@
       return `<div class="q-strip"><div><div class="fw-semibold">${esc(f.label)}</div>` +
         `<div class="small text-secondary">${dir}</div></div><div>` +
         `<div class="q-track" role="img" aria-label="${esc(f.label)}: background median ${esc(f.qtxt[2])}">${box}${dots}</div>` +
-        `<div class="q-axis"><span>P5 ${esc(f.qtxt[0])}</span><span>median ${esc(f.qtxt[2])}</span>` +
-        `<span>P95 ${esc(f.qtxt[4])}</span></div></div></div>`;
+        `<div class="q-axis">P5 ${esc(f.qtxt[0])} · median ${esc(f.qtxt[2])} · P95 ${esc(f.qtxt[4])}</div></div></div>`;
     }).join("");
     root.querySelector("#q-strips").innerHTML = out || '<p class="text-secondary">No values in this section.</p>';
     const legend = byGroup

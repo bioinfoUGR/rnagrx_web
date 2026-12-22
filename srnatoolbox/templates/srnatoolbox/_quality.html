@@ -113,6 +113,13 @@
     <p class="small text-secondary mt-2 mb-1">Samples × all features, coloured by the same quarters; click a cell for the
       sample page.</p>
     <div id="q-heatmap"></div>
+    <div class="q-legend-row small"><span class="q-leg"><span style="background:#2e8b57"></span>best quarter</span>
+      <span class="q-leg"><span style="background:#c9a227"></span>second</span>
+      <span class="q-leg"><span style="background:#e07b28"></span>third</span>
+      <span class="q-leg"><span style="background:#b8322a"></span>worst quarter</span>
+      <span class="q-leg"><span style="background:#8a96a3"></span>typical</span>
+      <span class="q-leg"><span style="background:#d5dae0"></span>no better or worse direction</span>
+      <span class="q-leg"><span style="background:#eef0f3;border:1px solid #c8d3dd"></span>no value</span></div>
   </details>
   {{ plot|json_script:"quality-plot-data" }}
 </section>

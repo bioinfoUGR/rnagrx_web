@@ -477,9 +477,21 @@ def hints(q: dict) -> list[str]:
     if _bad(r, "hemolysis", 10.0):
         out.append(f"High hemolysis ratio ({v('hemolysis')}): red blood cell microRNAs (miR-451a) are raised; check "
                    f"the sample for hemolysis.")
+    if _bad(r, "top1_pct", 10.0):
+        out.append(f"The most expressed microRNA takes {v('top1_pct')} of the microRNA reads (median "
+                   f"{fmt('top1_pct', a['top1_pct'].median)}): a few microRNAs dominate, so fewer others are "
+                   f"detected. Common in red blood cell-rich (miR-451a) or some tissue samples; otherwise a sign of "
+                   f"low input or strong amplification bias.")
     if _bad(r, "raw_reads", 10.0):
         out.append(f"Few raw reads ({v('raw_reads')}): low-abundance microRNAs may be missed.")
     return out
+
+
+def _short(sentence: str) -> str:
+    """describe() without the feature name and the set (the sample page shows them once): "worst quarter, worse
+    than 82 %"."""
+    text = sentence.split(": ", 1)[-1]
+    return text.split(" of ", 1)[0] if " of " in text else text
 
 
 def sample_table(q: dict) -> list[dict]:
@@ -493,7 +505,7 @@ def sample_table(q: dict) -> list[dict]:
         cls, text = describe(k, a, k in r["not_comparable"], set_label, bg.n)
         bar = a.score if a.score is not None else a.pct
         sections.setdefault(qc.FEATURE[k].section, []).append({
-            "key": k, "label": qc.FEATURE[k].label, "value": fmt(k, a.value), "cls": cls, "text": text.split(": ", 1)[-1],
+            "key": k, "label": qc.FEATURE[k].label, "value": fmt(k, a.value), "cls": cls, "text": _short(text),
             "bar": None if bar is None or cls == "q-nc" else round(bar), "scored": a.score is not None,
             "median": fmt(k, a.median)})
     return [{"section": s, "rows": rows} for s, rows in sections.items()]

@@ -206,6 +206,8 @@ class SrnabenchJobTests(TestCase):
         self.assertEqual(job.status, Job.DONE, job.message)
         self.assertEqual(job.inputs["columns"], ["group"])
         self.assertEqual(len(job.inputs["samples"]), 3)
+        checked = json.loads((job.directory() / "qc" / "protocol.json").read_text())  # protocol check ran
+        self.assertEqual(len(checked["samples"]), 3)
         names = {x["name"] for x in job.results}
         self.assertTrue({"mirna_RC.tsv", "mirna_RPM_total_adj.tsv", "sample_summary.tsv", "results.xlsx",
                          "samples_failed.tsv"} <= names)

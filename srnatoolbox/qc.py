@@ -301,6 +301,8 @@ def settings_differences(results: dict) -> dict[str, tuple]:
 
 WORST = 10.0  # score below which a core feature counts for the "failed" rule (worst 10 %)
 FAILED_MIN = 3  # failed = at least this many CORE features in the worst 10 %
+SMALL_PCT = 1.0       # % features with a background median below this ...
+SMALL_PCT_REL = 0.10  # ... use only a relative minimal difference
 
 
 def study_weights(studies: list[str]) -> list[float]:
@@ -380,6 +382,7 @@ class Background:
         failed = [self._failed(r) for r in rows]
         self.n_all = len(rows)
         self.n_failed = sum(failed) if exclude_failed else 0
+        self.left_out = failed if exclude_failed else [False] * len(rows)  # per input row
         if self.n_failed:
             rows = [r for r, f in zip(rows, failed) if not f]
             self._build(rows)
@@ -415,6 +418,8 @@ class Background:
         a.score = score(f, a.pct)
         a.median, a.p25, a.p75 = d.quantile(0.5), d.quantile(0.25), d.quantile(0.75)
         floor = max(f.floor_abs, f.floor_rel * abs(a.median))
+        if f.unit == "%" and abs(a.median) < SMALL_PCT:  # e.g. virus %: 2 points would make every sample typical
+            floor = SMALL_PCT_REL * abs(a.median)
         a.typical = abs(value - a.median) <= floor
         a.quartile = None if a.typical else quartile(a.score)
         return a

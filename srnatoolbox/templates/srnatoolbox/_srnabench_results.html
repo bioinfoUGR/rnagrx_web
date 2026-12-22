@@ -22,6 +22,7 @@
 <ul class="nav nav-tabs mt-4" role="tablist">
   <li class="nav-item" role="presentation"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-overview" type="button" role="tab">Overview</button></li>
   <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-mirna" type="button" role="tab">microRNAs</button></li>
+  <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-quality" type="button" role="tab">Quality (mirnaQC)</button></li>
   <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-files" type="button" role="tab">Files</button></li>
   <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-log" type="button" role="tab">Log</button></li>
 </ul>
@@ -96,6 +97,12 @@
           <a class="btn btn-sm btn-outline-primary text-nowrap" href="{% url file_view job.slug r.name %}">{{ r.name }} ({{ r.size|filesizeformat }})</a></li>
       {% endif %}{% endfor %}</ul>
     </div></section>
+  </div>
+
+  <div class="tab-pane fade" id="tab-quality" role="tabpanel">
+    <div id="quality-content" hx-get="{% url 'srnatoolbox:quality' job.slug %}" hx-trigger="intersect once" hx-swap="innerHTML">
+      <p class="text-secondary mt-3"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Comparing the samples with the miSRA background …</p>
+    </div>
   </div>
 
   <div class="tab-pane fade" id="tab-files" role="tabpanel">

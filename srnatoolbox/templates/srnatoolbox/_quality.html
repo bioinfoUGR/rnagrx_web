@@ -1,0 +1,98 @@
+{% load humanize %}
+<div class="quality mt-3">
+{% if q.protocol_warning %}{% with w=q.protocol_warning %}
+<div class="alert alert-warning" role="alert">
+  <strong>The library protocol may be wrong.</strong>
+  In {{ w.n }} of {{ w.of }} samples, the adapter of
+  {% if w.found_kits %}{{ w.found_kits|join:" / " }}{% else %}another kit{% endif %}
+  comes first in {% widthratio w.found_share 1 100 %} % of the reads, the adapter of the protocol used
+  ({{ w.used|default:"custom" }}) in only {% widthratio w.used_share 1 100 %} %.
+  With the wrong adapter, microRNAs keep adapter or UMI bases and do not map, so the values below look worse than
+  the libraries are. Consider {% if rerun_url %}<a href="{{ rerun_url }}">running the job again</a>{% else %}running the job again{% endif %} with the right protocol.
+</div>
+{% endwith %}{% endif %}
+
+<form class="row g-2 align-items-end mb-3" hx-post="{% url 'srnatoolbox:quality' job.slug %}" hx-trigger="change"
+      hx-target="#quality-content" hx-swap="innerHTML">
+  <div class="col-sm-6 col-lg-4">
+    <label class="form-label small mb-1" for="q-type">Sample type of this job</label>
+    <select class="form-select form-select-sm" id="q-type" name="type">
+      {% for t in q.types %}<option value="{{ t.key }}"{% if t.key == q.choice.type %} selected{% endif %}>{{ t.label }} ({{ t.n|intcomma }})</option>{% endfor %}
+    </select>
+  </div>
+  {% if q.sets %}
+  <div class="col-sm-6 col-lg-5">
+    <label class="form-label small mb-1" for="q-set">Compare with</label>
+    <select class="form-select form-select-sm" id="q-set" name="set">
+      {% for s in q.sets %}<option value="{{ s.key }}"{% if s.key == q.choice.set %} selected{% endif %}{% if not s.usable %} disabled{% endif %}>{{ s.label }}: {{ s.n|intcomma }} samples, {{ s.studies }} studies{% if s.recommended %} (recommended){% elif not s.usable %} (too few){% endif %}</option>{% endfor %}
+    </select>
+  </div>
+  {% endif %}
+  <noscript><div class="col-auto"><button class="btn btn-sm btn-primary">Apply</button></div></noscript>
+</form>
+
+{% if q.error %}
+<div class="alert alert-info" role="note">{{ q.error }}</div>
+{% else %}
+
+<p class="mb-2">
+  {{ d.rows|length }} sample{{ d.rows|length|pluralize }} compared with <strong>{{ q.set.label }}</strong>:
+  {{ q.background.n|intcomma }} miSRA samples from {{ q.background.n_studies|intcomma }} studies
+  (background of {{ bg_date }}{% if n_failed_bg %}; {{ n_failed_bg|intcomma }} failed samples of {{ n_all_bg|intcomma }} left out{% endif %}).
+  {% if d.n_failed %}<strong class="text-danger">{{ d.n_failed }} sample{{ d.n_failed|pluralize }} look{{ d.n_failed|pluralize:"s," }} failed</strong>
+  (3 or more of reads in analysis, microRNA share, adapter dimers, microRNAs detected and integrity among the worst 10 %).{% endif %}
+  {% if d.worst_features %}Most often in the worst quarter:
+  {% for f, n in d.worst_features %}{{ f.label }} ({{ n }}){% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}
+</p>
+{% if d.any_nc %}
+<p class="small text-secondary">Values marked <span class="q-nc px-1">n/c</span> are not comparable: this job used
+  other settings (read length or count limits, microRNA reference or alignment) than the background.</p>
+{% endif %}
+
+<div class="table-responsive">
+<table class="table table-sm results-table sortable quality-table" id="quality-key">
+  <thead><tr>
+    <th data-sort="text">Sample</th>
+    {% for f in d.key_columns %}<th data-sort="num" class="text-end">{{ f.label }}</th>{% endfor %}
+    <th data-sort="num" class="text-end" title="Features in the worst quarter of the comparison set">Worst quarter</th>
+  </tr></thead>
+  <tbody>{% for r in d.rows %}
+    <tr{% if r.failed %} class="q-failed"{% endif %}>
+      <td data-value="{{ r.name }}"><a href="{% url 'srnatoolbox:job_sample' job.slug r.name %}">{{ r.name }}</a>{% if r.failed %} <span class="badge text-bg-danger">failed</span>{% endif %}</td>
+      {% for c in r.key %}<td class="text-end {{ c.cls }}" title="{{ c.tip }}" data-value="{{ c.sort }}">{{ c.value }}{% if c.sub %}<small class="d-block">{{ c.sub }}</small>{% endif %}</td>{% endfor %}
+      <td class="text-end" data-value="{{ r.worst }}">{{ r.worst }}</td>
+    </tr>{% endfor %}
+  </tbody>
+</table>
+</div>
+
+<details class="mb-3">
+  <summary>All {{ d.all_columns|length }} features</summary>
+  <div class="table-responsive mt-2">
+  <table class="table table-sm results-table sortable quality-table" id="quality-all">
+    <thead><tr>
+      <th data-sort="text">Sample</th>
+      {% for f in d.all_columns %}<th data-sort="num" class="text-end">{{ f.label }}</th>{% endfor %}
+    </tr></thead>
+    <tbody>{% for r in d.rows %}
+      <tr><td data-value="{{ r.name }}">{{ r.name }}</td>
+        {% for c in r.all %}<td class="text-end {{ c.cls }}" title="{{ c.tip }}" data-value="{{ c.sort }}">{{ c.value }}{% if c.sub %}<small class="d-block">{{ c.sub }}</small>{% endif %}</td>{% endfor %}
+      </tr>{% endfor %}
+    </tbody>
+  </table>
+  </div>
+</details>
+
+<p class="small quality-legend">
+  <span class="q-good px-1">best quarter</span> <span class="q-fair px-1">second</span>
+  <span class="q-poor px-1">third</span> <span class="q-bad px-1">worst quarter</span>
+  <span class="q-typ px-1">typical</span> (close to the median) ·
+  P = percentile in the comparison set; studies weighted by 1/√samples. Hover a value for details.
+</p>
+
+<p class="small mb-1">Downloads:
+  {% for kind, label in downloads.items %}<a href="{% url 'srnatoolbox:quality_download' job.slug kind %}" title="{{ label }}">{{ kind }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}
+</p>
+{% endif %}
+<p class="small text-secondary">Method: mirnaQC, {{ citation }}.</p>
+</div>

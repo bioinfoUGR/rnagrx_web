@@ -11,9 +11,9 @@ from django.conf import settings
 from jobs.commands import run_command, srnatoolbox_command
 from jobs.models import DataFile, Dataset
 
-from . import contamination
+from . import contamination, protocol_check
 from .de import DE_DIR, build_de_summary, parent_of
-from .summary import build_summary
+from .summary import build_summary, results_json
 
 INPUT_DIR = "input"
 BENCH_DIR = "bench"
@@ -134,7 +134,30 @@ def run_srnabench(job, directory: Path, log) -> list[dict]:
         tidy(directory / BENCH_DIR)
     if settings.SRNATOOLBOX_CONTAMINATION:
         check_contamination(job, directory, log, env)
+    check_protocol(job, directory, log)
     return build_summary(job, directory, log)
+
+
+def check_protocol(job, directory: Path, log) -> None:
+    """Which kit's adapter comes first in the reads (protocol warning of the Quality tab); never fails the job."""
+    from collections import Counter
+
+    from .forms import KITS
+    try:
+        p = job.params or {}
+        per_sample = {s["name"]: protocol_check.detected(results_json(directory, s["name"]))
+                      for s in job.inputs.get("samples", [])}
+        used = Counter(d["name"] for d in per_sample.values() if d["name"])
+        name = used.most_common(1)[0][0] if used else str(p.get("protocol") or "")
+        adapter = str(p.get("adapter") or "") if p.get("protocol") == "custom" else ""
+        files = [(s["name"], paths) for s, paths in sample_files(job)]
+        result = protocol_check.run(directory, files, name, adapter, KITS, per_sample)
+        warning = protocol_check.mismatch(result)
+        if warning:
+            log(f"protocol check: {warning['n']} of {warning['of']} samples look like "
+                f"{' / '.join(warning['found_kits']) or 'another kit'}, not {name or 'the custom adapter'}")
+    except Exception as exc:  # noqa: BLE001
+        log(f"protocol check failed: {exc}")
 
 
 def check_contamination(job, directory: Path, log, env=None) -> None:

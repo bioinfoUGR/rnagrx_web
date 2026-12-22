@@ -95,3 +95,16 @@ table.sortable th[data-dir="desc"]::after { content: " ▼"; font-size: .7em; }
 details.howto { margin-top: .5rem; font-size: .875rem; color: #52606d; }
 details.howto > summary { cursor: pointer; color: #1d5f99; width: max-content; }
 details.howto > p { margin: .35rem 0 0; max-width: 60rem; }
+
+/* Quality (mirnaQC) tab: percentile classes */
+.q-good { background: #cde8d4; }
+.q-fair { background: #faf0bf; }
+.q-poor { background: #fad3a8; }
+.q-bad { background: #f1b2a9; }
+.q-typ { background: #eef1f4; }
+.q-nc { background: repeating-linear-gradient(135deg, #f4f5f7 0 4px, #e3e6ea 4px 8px); color: #6b7785; }
+.q-neutral, .q-none { color: #52606d; }
+.quality-table td small { color: #52606d; font-size: .75em; line-height: 1.1; }
+.quality-table td.q-good, .quality-table td.q-fair, .quality-table td.q-poor, .quality-table td.q-bad { color: #1f2933; }
+.quality-table th { white-space: normal; min-width: 5.5rem; vertical-align: bottom; }
+tr.q-failed > td:first-child { border-left: 3px solid #b42318; }

@@ -32,13 +32,33 @@
   </div>
   {% endif %}
 </section>
+<details class="cart-upload border rounded px-3 py-2 mb-3"{% if not cart_total %} open{% endif %}>
+  <summary>Add experiments from a list or file</summary>
+  <form class="mt-2" hx-post="{% url 'misra:cart_upload' %}" hx-encoding="multipart/form-data" hx-target="#toasts" hx-swap="afterbegin">
+    <div class="row g-2">
+      <div class="col-md-6">
+        <label class="form-label small mb-1" for="cart-accessions">Paste accessions</label>
+        <textarea class="form-control form-control-sm font-monospace" id="cart-accessions" name="accessions" rows="3"
+                  placeholder="SRX… ERX… DRX…, or studies SRP… (spaces, commas or new lines)"></textarea>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label small mb-1" for="cart-file">or upload a file</label>
+        <input class="form-control form-control-sm" type="file" id="cart-file" name="file">
+        <p class="form-text small mb-0">Any text file: one accession per line, a table (e.g. the experiments_metadata.tsv of
+          an earlier download), JSON, … also gzipped. The experiment accessions in it are used; study accessions only if
+          it contains no experiment accessions. A file is used instead of pasted text.</p>
+      </div>
+    </div>
+    <button class="btn btn-sm btn-primary mt-2" type="submit">Add to cart</button>
+  </form>
+</details>
 {% if cart_total %}
 <p class="small text-secondary">Filter the cart like the main table, then remove what you don't need, or keep only what matches.</p>
 <div id="browse">{% include "misra/_browse.html" %}</div>
 {% else %}
 <div class="no-results">
   <h2 class="h5">The cart is empty.</h2>
-  <p><a href="{% url 'misra:browse' %}">Browse experiments</a> and use “Add … to cart”.</p>
+  <p><a href="{% url 'misra:browse' %}">Browse experiments</a> and use “Add … to cart”, or add a list of accessions above.</p>
 </div>
 {% endif %}
 {% endblock %}

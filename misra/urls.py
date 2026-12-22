@@ -15,6 +15,7 @@ urlpatterns = [
     path("study/<str:study_id>/", views.study_detail, name="study"),
     path("cart/", views.cart_view, name="cart"),
     path("cart/add/", views.cart_add, name="cart_add"),
+    path("cart/upload/", views.cart_upload, name="cart_upload"),
     path("cart/remove/", views.cart_remove, name="cart_remove"),
     path("cart/keep/", views.cart_keep, name="cart_keep"),
     path("cart/clear/", views.cart_clear, name="cart_clear"),

@@ -1,3 +1,4 @@
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
@@ -15,6 +16,7 @@ class BrowseViewTests(TestCase):
 
     def setUp(self):
         index_store.reset_for_tests()
+        cache.clear()  # cart contents are cached by cart id + version, which repeat between tests
 
     def test_build_wrote_tables_and_stats(self):
         self.assertEqual(ExperimentRow.objects.count(), 6)
@@ -121,6 +123,47 @@ class BrowseViewTests(TestCase):
         self.assertTrue(lines[0].startswith("exp_id\tstudy"))
         self.assertEqual(len(lines), 2)
         self.assertIn("5000000", lines[1])
+
+    def cart(self):
+        return sorted(CartItem.objects.values_list("exp_id", flat=True))
+
+    def upload(self, name, content):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        return self.client.post(reverse("misra:cart_upload"), {"file": SimpleUploadedFile(name, content)})
+
+    def test_cart_upload_pasted(self):
+        r = self.client.post(reverse("misra:cart_upload"), {"accessions": "srx001, ERP3 SRX999 hello"})
+        self.assertEqual(r["HX-Refresh"], "true")
+        self.assertEqual(self.cart(), ["ERX006", "SRX001"])
+        page = self.client.get(reverse("misra:cart")).content.decode()
+        self.assertIn("2 experiments added to the cart. 1 of them through study accessions.", page)
+        self.assertIn("Not in miSRA (1): SRX999", page)
+        self.assertIn("(1): HELLO", page)
+
+    def test_cart_upload_files(self):
+        # a metadata table of an earlier download: its study column must not add the whole study
+        self.client.post(reverse("misra:cart_add"), {"mode": "ids", "exp": ["SRX001", "SRX004"]})
+        tsv = b"".join(self.client.get(reverse("misra:cart_tsv")).streaming_content)
+        self.client.post(reverse("misra:cart_clear"))
+        self.upload("experiments_metadata.tsv", tsv)
+        self.assertEqual(self.cart(), ["SRX001", "SRX004"])
+        # JSON, accessions inside file names, gzip
+        import gzip
+        import json
+        self.upload("sel.json.gz", gzip.compress(json.dumps({"files": ["SRX002_trimmed.fa"]}).encode()))
+        self.assertEqual(self.cart(), ["SRX001", "SRX002", "SRX004"])
+        # studies only when the file has no experiment accessions
+        self.upload("studies.txt", b"study\nSRP2\n")
+        self.assertEqual(self.cart(), ["SRX001", "SRX002", "SRX004", "SRX005"])
+
+    def test_cart_upload_nothing_or_not_text(self):
+        r = self.upload("list.txt", b"SRX999\nnothing else\n")
+        self.assertContains(r, "No miSRA experiments found in list.txt. Not in miSRA: SRX999")
+        r = self.upload("x.bin", b"\x00\x01SRX001")
+        self.assertContains(r, "not a text file")
+        r = self.upload("x.gz", b"\x1f\x8bbroken")
+        self.assertContains(r, "could not be read")
+        self.assertEqual(self.cart(), [])
 
     @override_settings(MISRA_CART_LIMIT=2)
     def test_cart_limit(self):

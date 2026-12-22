@@ -17,6 +17,7 @@ from misradb.models import Experiment, ExperimentAnalysis, ReadFile, Study
 from . import cart as cart_ops
 from .catalog import FIELD_BY_KEY, NUM_KEYS, TAX_RANKS
 from .engine import SORTS, Catalog
+from .accessions import FileError, read_upload, resolve, resolve_file
 from .export import tsv_lines
 from .index_store import current_build, get_catalog
 from .models import ExperimentRow, FacetDefinition, Selection, StudyRow
@@ -430,6 +431,49 @@ def _cart_changed(request, text):
     response = HttpResponse(status=204)
     response["HX-Refresh"] = "true"
     return response
+
+
+@require_POST
+def cart_upload(request):
+    """Add experiments from pasted accessions or from a file of any format (see accessions.resolve_file)."""
+    catalog, error = _catalog_or_none(request)
+    if error:
+        return error
+    upload = request.FILES.get("file")
+    try:
+        if upload:
+            res = resolve_file(read_upload(upload), catalog)
+        else:
+            res = resolve(request.POST.get("accessions", ""), catalog)
+    except FileError as exc:
+        return _toast(request, str(exc), "warning")
+    if not res.exp_ids:
+        text = "No miSRA experiments found"
+        text += f" in {upload.name}." if upload else "."
+        if res.unknown_experiments or res.unknown_studies:
+            text += f" Not in miSRA: {_some(res.unknown_experiments + res.unknown_studies)}."
+        return _toast(request, text, "warning")
+    cart = cart_ops.get_cart(request, create=True)
+    added, truncated = cart_ops.add(cart, res.exp_ids)
+    text = f"{added:,} experiment{'s' if added != 1 else ''} added to the cart"
+    text += f" from {upload.name}." if upload else "."
+    if res.n_from_studies:
+        text += f" {res.n_from_studies:,} of them through study accessions."
+    if not truncated and len(res.exp_ids) > added:
+        n = len(res.exp_ids) - added
+        text += f" {n:,} {'was' if n == 1 else 'were'} already in it."
+    if truncated:
+        text += f" The cart is limited to {settings.MISRA_CART_LIMIT:,} experiments; the rest were not added."
+    if res.unknown_experiments or res.unknown_studies:
+        unknown = res.unknown_experiments + res.unknown_studies
+        text += f" Not in miSRA ({len(unknown):,}): {_some(unknown)}."
+    if res.invalid:
+        text += f" Not an experiment or study accession ({len(res.invalid):,}): {_some(res.invalid)}."
+    return _cart_changed(request, text)
+
+
+def _some(items, n=10):
+    return " ".join(items[:n]) + (" …" if len(items) > n else "")
 
 
 @require_POST

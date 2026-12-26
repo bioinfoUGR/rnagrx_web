@@ -146,6 +146,11 @@ class QualityTests(TestCase):
         self.assertEqual(len(rec), 1)
         self.assertGreaterEqual(rec[0].studies, quality.MIN_STUDIES)  # plasma alone has only 2 studies
 
+    def test_no_set_for_mixed_protocol(self):
+        sets = quality.comparison_sets(quality.table(), {"taxon_id": "9606", "mirdb": "mgdb"}, "Homo sapiens",
+                                       "biofluid:plasma", "Customized")
+        self.assertFalse([s for s in sets if "protocol" in s.filters])
+
     def test_assess(self):
         q = quality.assess(self.job, {"type": "biofluid:serum", "set": ""})
         self.assertEqual(q["choice"]["type"], "biofluid:serum")

@@ -45,7 +45,7 @@
   {% for f, n in d.worst_features %}{{ f.label }} ({{ n }}){% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}
 </p>
 {% howto "quality" %}
-{% if q.protocol_mixed %}<p class="small text-secondary">No comparison by protocol: “{{ q.protocol }}” is not one kit but a mix of library preparations whose adapter fits no known kit.</p>{% endif %}
+{% if q.protocol_mixed %}<p class="small text-secondary">No comparison by protocol: “{{ q.protocol }}” is not one kit but a mix of library preparations ({{ q.protocol_mixed }}).</p>{% endif %}
 {% if d.any_nc %}
 <p class="small text-secondary">Values marked <span class="q-nc px-1">n/c</span> are not comparable: this job used
   other settings (read length or count limits, microRNA reference or alignment) than the background.</p>

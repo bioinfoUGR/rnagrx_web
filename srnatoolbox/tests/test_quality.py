@@ -150,6 +150,10 @@ class QualityTests(TestCase):
         sets = quality.comparison_sets(quality.table(), {"taxon_id": "9606", "mirdb": "mgdb"}, "Homo sapiens",
                                        "biofluid:plasma", "Customized")
         self.assertFalse([s for s in sets if "protocol" in s.filters])
+        sets = quality.comparison_sets(quality.table(), {"taxon_id": "9606"}, "Homo sapiens", "", "AdapterTrimmed")
+        self.assertFalse([s for s in sets if "protocol" in s.filters])
+        sets = quality.comparison_sets(quality.table(), {"taxon_id": "9606"}, "Homo sapiens", "", "NEB")
+        self.assertTrue([s for s in sets if "protocol" in s.filters])
 
     def test_assess(self):
         q = quality.assess(self.job, {"type": "biofluid:serum", "set": ""})

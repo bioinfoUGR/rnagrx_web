@@ -153,8 +153,12 @@ class CompSet:
         return self.n >= MIN_SET
 
 
-# sRNAbench/miSRA protocol labels that are no kit but a mix of libraries: no comparison set by protocol
-MIXED_PROTOCOLS = {"Customized"}
+# sRNAbench/miSRA protocol labels that are no kit but a mix of libraries: no comparison set by protocol.
+# Value: why, for the Quality tab.
+MIXED_PROTOCOLS = {
+    "Customized": "its adapter fits no known kit",
+    "AdapterTrimmed": "the reads were already trimmed, so the kit is unknown",
+}
 
 
 def comparison_sets(t: Table, base: dict[str, str], species_name: str, stype: str, protocol: str) -> list[CompSet]:
@@ -321,7 +325,7 @@ def assess(job, choice: dict | None = None) -> dict:
                      "worst": qc.worst_quartile_count(a), "failed": failed(a)})
     worst_by_feature = Counter(k for r in rows for k, a in r["assess"].items() if a.quartile == "bad")
     return {"background": bg, "table": t, "set": chosen, "sets": sets, "types": types, "choice": choice,
-            "protocol": protocol, "protocol_mixed": protocol in MIXED_PROTOCOLS, "rows": rows, "species": species_name, "mirdb": mirdb,
+            "protocol": protocol, "protocol_mixed": MIXED_PROTOCOLS.get(protocol, ""), "rows": rows, "species": species_name, "mirdb": mirdb,
             "worst_by_feature": worst_by_feature.most_common(),
             "protocol_warning": protocol_check.mismatch(protocol_check.load(job.directory()))}
 
